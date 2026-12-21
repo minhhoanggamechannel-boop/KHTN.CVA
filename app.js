@@ -1,10 +1,16 @@
-
-/* =====================================================
+/* =========================================================
    STUDY STUDIO
-   Main JavaScript - Stable Version
-===================================================== */
+   Main JavaScript - Complete Version
+   Works with:
+   - index.html
+   - style.css
+   - question-bank.js
+========================================================= */
 
-/* 1. TAILWIND CONFIG */
+/* =========================================================
+   1. TAILWIND CONFIG
+========================================================= */
+
 if (window.tailwind) {
   window.tailwind.config = {
     theme: {
@@ -15,814 +21,1393 @@ if (window.tailwind) {
         },
         colors: {
           lavender: {
-            50: '#F5F3FF',
-            100: '#EDE9FE',
-            200: '#DDD6FE',
-            400: '#A78BFA',
-            500: '#8B5CF6',
-            600: '#7C3AED'
+            50: '#faf7ff',
+            100: '#f1eaff',
+            200: '#e5d8ff',
+            300: '#d2bbff',
+            400: '#b895ff',
+            500: '#9870f5',
+            600: '#8055dc',
+            700: '#6840b9'
           },
-          mint: {
-            50: '#ECFDF5',
-            100: '#D1FAE5',
-            200: '#A8DCC8',
-            400: '#6EE7B7',
-            500: '#10B981',
-            600: '#059669'
-          },
-          cream: '#FFFDF9',
-          babyblue: '#BFDBFE',
-          blush: '#FBCFE8'
+          primary: '#8055dc'
         }
       }
     }
   };
 }
 
-/* =====================================================
-   2. GLOBAL STATE
-===================================================== */
+/* =========================================================
+   2. GLOBAL CONFIGURATION
+========================================================= */
 
-const STORAGE_KEY = 'studyStudio_v1';
+const STORAGE_KEY = 'studyStudioData_v2';
 
-let selectedGrade = '9';
-let currentSocialTab = 'mcq';
-let currentKhtnTab = 'theory';
-
-let studyState = {
-  coins: 10,
+const DEFAULT_DATA = {
+  coins: 0,
   streak: 0,
-  completed: [],
-  checklist: [],
-  lastStudyDate: ''
+  completed: 0,
+  checklist: {},
+  history: [],
+  lastStudyDate: null
 };
 
+let studyData = loadStudyData();
+
+let currentGrade = 9;
+let currentSubject = '';
+let currentSocialSubject = 'Lịch sử 9';
+
+let currentBank = [];
+let selectedAnswers = {};
+let submittedBank = false;
+
+let timerSeconds = 60 * 60;
 let timerInterval = null;
-let timerRemaining = 3600;
 let timerRunning = false;
 
-let recognition = null;
-let voiceTranscript = '';
-let toastTimeout = null;
+let speechRecognition = null;
+let speechTranscript = '';
 
-/* =====================================================
+/* =========================================================
    3. SUBJECT DATA
-===================================================== */
+========================================================= */
 
 const SUBJECTS = {
-  '4': [
+  4: [
     {
       name: 'Toán 4',
       icon: 'calculator',
-      description: 'Khu vực ôn tập Toán lớp 4.'
+      color: 'from-blue-100 to-cyan-100',
+      description: 'Luyện tập tính toán và giải toán.'
     },
     {
       name: 'Tiếng Việt 4',
       icon: 'book-open',
-      description: 'Khu vực ôn tập Tiếng Việt lớp 4.'
+      color: 'from-pink-100 to-rose-100',
+      description: 'Đọc hiểu, từ ngữ và ngữ pháp.'
     },
     {
       name: 'Tiếng Anh 4',
       icon: 'languages',
-      description: 'Khu vực ôn tập Tiếng Anh lớp 4.'
+      color: 'from-purple-100 to-violet-100',
+      description: 'Từ vựng và ngữ pháp tiếng Anh.'
     },
     {
       name: 'Khoa học 4',
       icon: 'flask-conical',
-      description: 'Khu vực ôn tập Khoa học lớp 4.'
+      color: 'from-green-100 to-emerald-100',
+      description: 'Khám phá thế giới tự nhiên.'
     },
     {
       name: 'Lịch sử và Địa lí 4',
       icon: 'globe',
-      description: 'Khu vực ôn tập Lịch sử và Địa lí lớp 4.'
+      color: 'from-orange-100 to-amber-100',
+      description: 'Tìm hiểu lịch sử và địa lí Việt Nam.'
     }
   ],
 
-  '9': [
+  9: [
     {
       name: 'KHTN 9',
       icon: 'atom',
-      description: 'Khoa học tự nhiên lớp 9.',
-      active: true
+      color: 'from-blue-100 to-indigo-100',
+      description: 'Vật lí, Hóa học và Sinh học.'
     },
     {
       name: 'Lịch sử & Địa lí 9',
-      icon: 'globe-2',
-      description: 'Lịch sử và Địa lí lớp 9.',
-      active: true
+      icon: 'earth',
+      color: 'from-orange-100 to-amber-100',
+      description: 'Ôn tập Lịch sử và Địa lí lớp 9.'
     }
   ]
 };
 
-/* =====================================================
-   4. SAVE / LOAD
-===================================================== */
+/* =========================================================
+   4. STORAGE
+========================================================= */
 
-function loadState() {
+function loadStudyData() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
 
-    if (saved) {
-      const data = JSON.parse(saved);
-
-      studyState = {
-        ...studyState,
-        ...data
-      };
+    if (!saved) {
+      return structuredClone(DEFAULT_DATA);
     }
-  } catch (error) {
-    console.warn('Không thể tải tiến độ:', error);
-  }
 
-  updateDashboard();
+    return {
+      ...structuredClone(DEFAULT_DATA),
+      ...JSON.parse(saved)
+    };
+  } catch (error) {
+    console.warn('Không thể đọc dữ liệu học tập:', error);
+    return structuredClone(DEFAULT_DATA);
+  }
 }
 
-function saveState() {
+function saveStudyData() {
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(studyState)
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(studyData));
   } catch (error) {
-    console.warn('Không thể lưu tiến độ:', error);
+    console.warn('Không thể lưu dữ liệu:', error);
+    showToast('Không thể lưu dữ liệu trên thiết bị này.');
   }
 }
 
-function updateDashboard() {
-  const coins = document.getElementById('coinsDisplay');
-  const streak = document.getElementById('streakDisplay');
-  const progressText = document.getElementById('progressText');
-  const progressBar = document.getElementById('progressBar');
+/* =========================================================
+   5. BASIC UTILITIES
+========================================================= */
 
-  if (coins) coins.textContent = studyState.coins;
-  if (streak) streak.textContent = studyState.streak;
+function getElement(id) {
+  return document.getElementById(id);
+}
 
-  const percent = Math.min(
-    100,
-    Math.round(studyState.completed.length)
-  );
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  })[char]);
+}
 
-  if (progressText) {
-    progressText.textContent = percent + '%';
-  }
+function showToast(message) {
+  const toast = getElement('toast');
 
-  if (progressBar) {
-    progressBar.style.width = percent + '%';
+  if (!toast) return;
+
+  toast.textContent = message;
+  toast.classList.remove('hidden');
+
+  clearTimeout(window.studyToastTimeout);
+
+  window.studyToastTimeout = setTimeout(() => {
+    toast.classList.add('hidden');
+  }, 2600);
+}
+
+function refreshIcons() {
+  if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons();
   }
 }
 
-/* =====================================================
-   5. SCREEN NAVIGATION
-===================================================== */
-
-const SCREEN_IDS = [
-  'studyHome',
-  'gradeView',
-  'comingSoon',
-  'socialStudiesApp',
-  'subjectApp'
-];
-
-function showSection(id) {
-  SCREEN_IDS.forEach(function(screenId) {
-    const element = document.getElementById(screenId);
-
-    if (element) {
-      element.classList.add('hidden');
-    }
+function formatDate(dateValue) {
+  return new Date(dateValue).toLocaleString('vi-VN', {
+    dateStyle: 'short',
+    timeStyle: 'short'
   });
+}
 
-  const target = document.getElementById(id);
+function getQuestionBank() {
+  return window.STUDY_QUESTION_BANK || {};
+}
 
-  if (target) {
-    target.classList.remove('hidden');
+function getSubjectQuestions(subjectName) {
+  const bank = getQuestionBank();
+  return Array.isArray(bank[subjectName]) ? bank[subjectName] : [];
+}
+
+/* =========================================================
+   6. HOME AND GRADE NAVIGATION
+========================================================= */
+
+function backToHome() {
+  stopTimer();
+
+  hideAllMainViews();
+
+  const home = getElement('studyHome');
+
+  if (home) {
+    home.classList.remove('hidden');
   }
 
-  window.scrollTo({
-    top: 0,
-    behavior: 'smooth'
-  });
-
+  currentSubject = '';
   refreshIcons();
 }
 
-function backToHome() {
-  showSection('studyHome');
+function hideAllMainViews() {
+  [
+    'studyHome',
+    'gradeView',
+    'comingSoon',
+    'subjectApp',
+    'socialStudiesApp'
+  ].forEach(id => {
+    const element = getElement(id);
+    if (element) element.classList.add('hidden');
+  });
 }
-
-function backToGrade() {
-  showSection('gradeView');
-}
-
-function backToSubjects() {
-  showSection('gradeView');
-}
-
-/* =====================================================
-   6. SELECT GRADE
-===================================================== */
 
 function showGrade(grade) {
-  selectedGrade = String(grade);
+  currentGrade = Number(grade);
 
-  showSection('gradeView');
-
-  const title = document.getElementById('gradeTitle');
-  const description = document.getElementById('gradeDescription');
-  const grid = document.getElementById('subjectGrid');
-  const count = document.getElementById('subjectCount');
-  const banner = document.getElementById('gradeBanner');
-
-  if (!grid) {
-    console.error('Không tìm thấy subjectGrid trong index.html');
+  if (![4, 9].includes(currentGrade)) {
+    showToast('Khối lớp chưa được hỗ trợ.');
     return;
   }
 
+  hideAllMainViews();
+
+  const gradeView = getElement('gradeView');
+
+  if (gradeView) {
+    gradeView.classList.remove('hidden');
+  }
+
+  const banner = getElement('gradeBanner');
+  const title = getElement('gradeTitle');
+  const description = getElement('gradeDescription');
+  const count = getElement('subjectCount');
+
   if (title) {
-    title.textContent = 'LỚP ' + grade;
+    title.textContent = `Lớp ${currentGrade}`;
   }
 
   if (description) {
-    description.textContent = grade === '9'
-      ? 'Chọn KHTN hoặc Lịch sử & Địa lí để bắt đầu ôn tập.'
-      : 'Chọn môn học để xem khu vực ôn tập.';
+    description.textContent = currentGrade === 4
+      ? 'Cùng khám phá kiến thức và luyện tập mỗi ngày!'
+      : 'Không gian ôn tập và củng cố kiến thức lớp 9.';
+  }
+
+  if (count) {
+    count.textContent = `${SUBJECTS[currentGrade].length} môn học`;
   }
 
   if (banner) {
-    banner.style.background = grade === '9'
-      ? 'linear-gradient(115deg,#30275f,#5946a2,#318e88)'
-      : 'linear-gradient(115deg,#b45309,#ea580c,#f59e0b)';
+    banner.classList.toggle('from-blue-100', currentGrade === 9);
   }
 
-  const subjects = SUBJECTS[grade] || [];
+  renderSubjectGrid();
+  refreshIcons();
+}
 
-  if (count) {
-    count.textContent = subjects.length + ' môn học';
+function backToGrade() {
+  stopTimer();
+
+  hideAllMainViews();
+
+  const gradeView = getElement('gradeView');
+
+  if (gradeView) {
+    gradeView.classList.remove('hidden');
   }
-
-  let html = '';
-
-  subjects.forEach(function(subject, index) {
-    const active = Boolean(subject.active);
-
-    const iconColor = active
-      ? 'bg-violet-100 text-violet-600'
-      : 'bg-slate-100 text-slate-500';
-
-    const textColor = active
-      ? 'text-violet-600'
-      : 'text-slate-400';
-
-    const actionText = active
-      ? 'Vào học ngay →'
-      : 'Khu vực môn học →';
-
-    html +=
-      '<button type="button" ' +
-      'onclick="openSubjectByIndex(' + index + ')" ' +
-      'class="bento-card bg-white/90 rounded-3xl p-6 text-left shadow-sm">' +
-
-        '<div class="w-12 h-12 rounded-2xl ' + iconColor +
-        ' grid place-items-center">' +
-
-          '<i data-lucide="' + subject.icon +
-          '" class="w-6 h-6"></i>' +
-
-        '</div>' +
-
-        '<h3 class="font-extrabold text-lg text-slate-800 mt-5">' +
-          subject.name +
-        '</h3>' +
-
-        '<p class="text-xs text-slate-500 mt-2 leading-6">' +
-          subject.description +
-        '</p>' +
-
-        '<div class="mt-5 text-xs font-bold ' + textColor + '">' +
-          actionText +
-        '</div>' +
-
-      '</button>';
-  });
-
-  grid.innerHTML = html;
 
   refreshIcons();
 }
 
-function openSubjectByIndex(index) {
-  const subjects = SUBJECTS[selectedGrade] || [];
-  const subject = subjects[index];
+function renderSubjectGrid() {
+  const grid = getElement('subjectGrid');
 
-  if (!subject) return;
+  if (!grid) return;
 
-  openSubject(subject.name, Boolean(subject.active));
+  grid.innerHTML = SUBJECTS[currentGrade].map(subject => `
+    <button
+      type="button"
+      onclick="openSubject('${escapeHTML(subject.name)}')"
+      class="group text-left rounded-3xl p-5 bg-white border border-purple-100
+             shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all"
+    >
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-br ${subject.color}
+                  flex items-center justify-center mb-4">
+        <i data-lucide="${escapeHTML(subject.icon)}"
+           class="w-7 h-7 text-purple-700"></i>
+      </div>
+
+      <h3 class="font-bold text-lg text-slate-800 mb-2">
+        ${escapeHTML(subject.name)}
+      </h3>
+
+      <p class="text-sm text-slate-500">
+        ${escapeHTML(subject.description)}
+      </p>
+
+      <div class="mt-4 flex items-center justify-between text-purple-600 text-sm font-semibold">
+        <span>Vào học</span>
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </div>
+    </button>
+  `).join('');
+
+  refreshIcons();
 }
 
-function openSubject(name, active) {
-  if (selectedGrade === '9' && name === 'KHTN 9') {
-    showSection('subjectApp');
+/* =========================================================
+   7. OPEN SUBJECT
+========================================================= */
 
-    const nav = document.getElementById('subjectAppNav');
+function openSubject(subjectName) {
+  currentSubject = subjectName;
 
-    if (nav) {
-      nav.classList.remove('hidden');
-    }
-
-    switchTab('theory');
-    renderLegacyNotice();
-
+  if (subjectName === 'KHTN 9') {
+    openKHTN();
     return;
   }
 
-  if (
-    selectedGrade === '9' &&
-    name === 'Lịch sử & Địa lí 9'
-  ) {
-    showSection('socialStudiesApp');
-    switchSocialTab('mcq');
+  if (subjectName === 'Lịch sử & Địa lí 9') {
+    openSocialStudies();
     return;
   }
 
-  const title = document.getElementById('comingTitle');
+  openGeneralSubject(subjectName);
+}
+
+function openGeneralSubject(subjectName) {
+  hideAllMainViews();
+
+  const page = getElement('comingSoon');
+
+  if (page) {
+    page.classList.remove('hidden');
+  }
+
+  const title = getElement('comingTitle');
+  const description = getElement('comingDescription');
 
   if (title) {
-    title.textContent = name;
+    title.textContent = subjectName;
   }
 
-  showSection('comingSoon');
-}
+  if (description) {
+    const questions = getSubjectQuestions(subjectName);
 
-/* =====================================================
-   7. KHTN 9 TABS
-===================================================== */
-
-function switchTab(tab) {
-  const validTabs = ['theory', 'quiz', 'strategy'];
-
-  if (!validTabs.includes(tab)) return;
-
-  currentKhtnTab = tab;
-
-  validTabs.forEach(function(key) {
-    const button = document.getElementById('tab-btn-' + key);
-    const section = document.getElementById('tab-' + key);
-
-    if (button) {
-      button.classList.toggle(
-        'tab-pill-active',
-        key === tab
-      );
-    }
-
-    if (section) {
-      section.classList.toggle(
-        'hidden',
-        key !== tab
-      );
-    }
-  });
+    description.textContent = questions.length
+      ? `Đã có ${questions.length} câu hỏi trong ngân hàng đề.`
+      : 'Môn học này chưa có câu hỏi trong ngân hàng đề.';
+  }
 
   refreshIcons();
 }
 
-function renderLegacyNotice() {
-  const formulaGrid = document.getElementById('formulaGrid');
-  const quizList = document.getElementById('quizList');
-  const checklist = document.getElementById('checklistContainer');
+/* =========================================================
+   8. QUESTION BANK ENTRY POINTS
+========================================================= */
 
-  if (formulaGrid && !formulaGrid.children.length) {
-    formulaGrid.innerHTML =
-      '<div class="glass rounded-3xl p-6 md:col-span-3">' +
-        '<h3 class="font-extrabold text-lg text-slate-800">' +
-          'Công thức & Lý thuyết KHTN 9' +
-        '</h3>' +
-        '<p class="text-sm text-slate-500 mt-2 leading-7">' +
-          'Khu vực này đã sẵn sàng. Phần công thức và dữ liệu ' +
-          'gốc KHTN.CVA cần được chuyển từ phiên bản cũ vào đây.' +
-        '</p>' +
-      '</div>';
+function openBankForCurrentSubject() {
+  if (!currentSubject) {
+    showToast('Em hãy chọn môn học trước nhé.');
+    return;
   }
 
-  if (quizList && !quizList.children.length) {
-    quizList.innerHTML =
-      '<div class="glass rounded-3xl p-6">' +
-        '<h3 class="font-bold text-lg">Ngân hàng câu hỏi KHTN 9</h3>' +
-        '<p class="text-sm text-slate-500 mt-2">' +
-          'Đang chờ tích hợp ngân hàng câu hỏi gốc.' +
-        '</p>' +
-      '</div>';
+  if (currentSubject === 'Lịch sử & Địa lí 9') {
+    openBank(currentSocialSubject);
+    return;
   }
 
-  if (checklist && !checklist.children.length) {
-    renderChecklist();
-  }
+  openBank(currentSubject);
 }
 
-/* =====================================================
-   8. LỊCH SỬ & ĐỊA LÍ 9
-===================================================== */
+function openBank(subjectName) {
+  const questions = getSubjectQuestions(subjectName);
 
-const SOCIAL_TABS = {
-  mcq: {
-    title: 'Trắc nghiệm',
-    description: 'Chọn đáp án đúng nhất.',
-    letter: 'A'
-  },
+  currentSubject = subjectName;
+  currentBank = questions;
 
-  tf: {
-    title: 'Đúng / Sai',
-    description: 'Xác định tính đúng hoặc sai của từng nhận định.',
-    letter: 'B'
-  },
+  selectedAnswers = {};
+  submittedBank = false;
 
-  short: {
-    title: 'Trả lời ngắn',
-    description: 'Nhập câu trả lời ngắn gọn, chính xác.',
-    letter: 'C'
-  },
+  const layer = getElement('bankLayer');
+  const title = getElement('bankTitle');
 
-  essay: {
-    title: 'Tự luận',
-    description: 'Trình bày câu trả lời theo các ý chính.',
-    letter: 'D'
+  if (!layer || !title) {
+    showToast('Không tìm thấy giao diện ngân hàng đề.');
+    return;
   }
-};
 
-function switchSocialTab(tab) {
-  if (!SOCIAL_TABS[tab]) return;
+  title.textContent = `Ngân hàng đề • ${subjectName}`;
 
-  currentSocialTab = tab;
+  if (!questions.length) {
+    const content = getElement('bankContent');
 
-  document.querySelectorAll('.social-tab').forEach(function(button) {
-    button.classList.toggle(
-      'social-tab-active',
-      button.dataset.socialTab === tab
-    );
-  });
+    if (content) {
+      content.innerHTML = `
+        <div class="text-center py-12">
+          <div class="text-5xl mb-4">📚</div>
+          <h3 class="text-xl font-bold text-slate-800 mb-2">
+            Chưa có câu hỏi
+          </h3>
+          <p class="text-slate-500">
+            Ngân hàng đề của môn ${escapeHTML(subjectName)}
+            hiện chưa có dữ liệu.
+          </p>
+        </div>
+      `;
+    }
 
-  renderSocialContent(tab);
+    layer.classList.remove('hidden');
+    refreshIcons();
+    return;
+  }
+
+  renderBankQuestions();
+
+  layer.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+
+  refreshIcons();
 }
 
-function renderSocialContent(tab) {
-  const content = document.getElementById('socialContent');
+function closeBank() {
+  const layer = getElement('bankLayer');
+
+  if (layer) {
+    layer.classList.add('hidden');
+  }
+
+  document.body.style.overflow = '';
+}
+
+/* =========================================================
+   9. RENDER QUESTION BANK
+========================================================= */
+
+function renderBankQuestions() {
+  const content = getElement('bankContent');
 
   if (!content) return;
 
-  const info = SOCIAL_TABS[tab];
+  const total = currentBank.length;
+  const answered = Object.keys(selectedAnswers).length;
 
-  content.innerHTML =
-    '<div class="social-card">' +
+  content.innerHTML = `
+    <div class="mb-6">
+      <div class="flex justify-between text-sm text-slate-500 mb-2">
+        <span>${total} câu hỏi</span>
+        <span>${answered}/${total} câu đã chọn</span>
+      </div>
 
-      '<div class="flex items-center gap-3">' +
+      <div class="h-2 bg-purple-100 rounded-full overflow-hidden">
+        <div
+          id="bankProgressBar"
+          class="h-full bg-purple-500 rounded-full transition-all"
+          style="width:${total ? answered / total * 100 : 0}%"
+        ></div>
+      </div>
+    </div>
 
-        '<div class="social-number">' +
-          info.letter +
-        '</div>' +
+    <div class="space-y-5">
+      ${currentBank.map((question, index) => {
+        const options = Array.isArray(question.options)
+          ? question.options
+          : [];
 
-        '<div>' +
-          '<h2 class="font-extrabold text-lg text-slate-800">' +
-            info.title +
-          '</h2>' +
+        const selected = selectedAnswers[index];
 
-          '<p class="text-xs text-slate-500 mt-1">' +
-            'Lịch sử & Địa lí 9' +
-          '</p>' +
-        '</div>' +
+        return `
+          <section class="rounded-2xl border border-purple-100 p-4 sm:p-5 bg-white">
+            <div class="flex gap-3 mb-4">
+              <span class="shrink-0 w-8 h-8 rounded-xl bg-purple-100
+                           text-purple-700 font-bold flex items-center justify-center">
+                ${index + 1}
+              </span>
 
-      '</div>' +
+              <h3 class="font-semibold text-slate-800 leading-relaxed">
+                ${escapeHTML(question.question)}
+              </h3>
+            </div>
 
-      '<p class="text-sm text-slate-600 mt-4 leading-7">' +
-        info.description +
-      '</p>' +
+            <div class="space-y-2 ml-0 sm:ml-11">
+              ${options.map((option, optionIndex) => {
+                const isSelected = selected === optionIndex;
+                const isCorrect = submittedBank &&
+                  optionIndex === normalizeAnswer(question);
 
-      '<div class="rounded-2xl bg-violet-50 border border-violet-100 p-4 mt-4">' +
+                const isWrongSelected = submittedBank &&
+                  isSelected && !isCorrect;
 
-        '<p class="text-sm font-bold text-violet-700">' +
-          'Khu vực câu hỏi' +
-        '</p>' +
+                let classes = 'border-slate-200 hover:border-purple-300';
 
-        '<p class="text-xs text-slate-500 mt-2 leading-6">' +
-          'Phần dữ liệu câu hỏi gốc của Lịch sử và Địa lí ' +
-          'sẽ được tích hợp vào mục này. Chưa có ngân hàng ' +
-          'câu hỏi được kết nối.' +
-        '</p>' +
+                if (isSelected) {
+                  classes = 'border-purple-500 bg-purple-50';
+                }
 
-      '</div>' +
+                if (isCorrect) {
+                  classes = 'border-green-500 bg-green-50';
+                }
 
-    '</div>';
+                if (isWrongSelected) {
+                  classes = 'border-red-400 bg-red-50';
+                }
+
+                return `
+                  <label class="flex gap-3 items-start rounded-xl border p-3
+                                cursor-pointer transition ${classes}">
+                    <input
+                      type="radio"
+                      name="question-${index}"
+                      value="${optionIndex}"
+                      ${isSelected ? 'checked' : ''}
+                      ${submittedBank ? 'disabled' : ''}
+                      onchange="selectBankAnswer(${index}, ${optionIndex})"
+                      class="mt-1 accent-purple-600"
+                    >
+
+                    <span class="text-sm text-slate-700">
+                      <strong class="mr-1">
+                        ${String.fromCharCode(65 + optionIndex)}.
+                      </strong>
+                      ${escapeHTML(option)}
+                    </span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+
+            ${submittedBank ? `
+              <div class="mt-4 ml-0 sm:ml-11 rounded-xl p-3
+                          ${selected === normalizeAnswer(question)
+                            ? 'bg-green-50 text-green-800'
+                            : 'bg-amber-50 text-amber-800'}">
+                <p class="font-semibold text-sm mb-1">
+                  ${selected === normalizeAnswer(question)
+                    ? '✓ Chính xác!'
+                    : 'Đáp án đúng: ' +
+                      String.fromCharCode(65 + normalizeAnswer(question))}
+                </p>
+
+                <p class="text-sm">
+                  ${escapeHTML(question.explanation || 'Chưa có lời giải cho câu hỏi này.')}
+                </p>
+              </div>
+            ` : ''}
+          </section>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="sticky bottom-0 bg-white/95 backdrop-blur border-t border-purple-100
+                mt-6 py-4 flex flex-wrap gap-3 justify-between items-center">
+      <p class="text-sm text-slate-500">
+        ${submittedBank ? 'Đã hoàn thành bài luyện tập.' : 'Hãy chọn đáp án cho các câu hỏi.'}
+      </p>
+
+      ${submittedBank
+        ? `
+          <button
+            onclick="restartBank()"
+            class="px-5 py-3 rounded-xl bg-purple-600 text-white font-semibold"
+          >
+            Làm lại
+          </button>
+        `
+        : `
+          <button
+            onclick="submitBank()"
+            class="px-5 py-3 rounded-xl bg-purple-600 hover:bg-purple-700
+                   text-white font-semibold"
+          >
+            Nộp bài
+          </button>
+        `
+      }
+    </div>
+  `;
+
+  const progress = getElement('bankProgressBar');
+
+  if (progress) {
+    progress.style.width = `${total ? answered / total * 100 : 0}%`;
+  }
+
+  refreshIcons();
 }
 
-/* =====================================================
-   9. CHECKLIST
-===================================================== */
+function selectBankAnswer(questionIndex, optionIndex) {
+  if (submittedBank) return;
+
+  selectedAnswers[questionIndex] = optionIndex;
+
+  const answered = Object.keys(selectedAnswers).length;
+  const progress = getElement('bankProgressBar');
+
+  if (progress) {
+    progress.style.width = `${answered / currentBank.length * 100}%`;
+  }
+
+  const content = getElement('bankContent');
+  const countText = content?.querySelector('.mb-6 span:last-child');
+
+  if (countText) {
+    countText.textContent = `${answered}/${currentBank.length} câu đã chọn`;
+  }
+}
+
+function normalizeAnswer(question) {
+  if (Number.isInteger(question.answer)) {
+    return question.answer;
+  }
+
+  if (typeof question.answer === 'string') {
+    const answer = question.answer.trim().toUpperCase();
+
+    if (/^[A-D]$/.test(answer)) {
+      return answer.charCodeAt(0) - 65;
+    }
+
+    if (Array.isArray(question.options)) {
+      return question.options.findIndex(
+        option => String(option).trim() === question.answer.trim()
+      );
+    }
+  }
+
+  return -1;
+}
+
+/* =========================================================
+   10. SUBMIT AND SCORE
+========================================================= */
+
+function submitBank() {
+  if (!currentBank.length) return;
+
+  const answered = Object.keys(selectedAnswers).length;
+
+  if (answered < currentBank.length) {
+    const confirmSubmit = window.confirm(
+      `Em mới trả lời ${answered}/${currentBank.length} câu. Em vẫn muốn nộp bài chứ?`
+    );
+
+    if (!confirmSubmit) return;
+  }
+
+  let correct = 0;
+
+  currentBank.forEach((question, index) => {
+    if (selectedAnswers[index] === normalizeAnswer(question)) {
+      correct++;
+    }
+  });
+
+  submittedBank = true;
+
+  const total = currentBank.length;
+  const score10 = total ? Math.round(correct / total * 1000) / 100 : 0;
+  const percentage = total ? Math.round(correct / total * 100) : 0;
+
+  studyData.completed += 1;
+  studyData.coins += correct * 2;
+
+  updateStudyStreak();
+
+  const record = {
+    subject: currentSubject,
+    date: new Date().toISOString(),
+    correct,
+    total,
+    score: score10,
+    percentage
+  };
+
+  studyData.history.unshift(record);
+  studyData.history = studyData.history.slice(0, 100);
+
+  saveStudyData();
+  updateDashboard();
+
+  renderBankQuestions();
+
+  const content = getElement('bankContent');
+
+  if (content) {
+    const result = document.createElement('div');
+
+    result.className = 'rounded-2xl bg-purple-50 border border-purple-200 p-5 mb-6';
+
+    result.innerHTML = `
+      <div class="text-center">
+        <p class="text-sm text-purple-600 font-semibold mb-2">
+          KẾT QUẢ BÀI LUYỆN TẬP
+        </p>
+
+        <div class="text-4xl font-bold text-purple-700 mb-2">
+          ${score10}/10
+        </div>
+
+        <p class="text-slate-700 font-semibold">
+          ${correct}/${total} câu đúng (${percentage}%)
+        </p>
+
+        <p class="text-sm text-slate-500 mt-2">
+          ${percentage >= 80
+            ? 'Làm tốt lắm! Hãy tiếp tục phát huy nhé!'
+            : 'Hãy xem lại lời giải và thử sức lần nữa nhé!'}
+        </p>
+
+        <p class="text-sm text-amber-600 mt-2">
+          +${correct * 2} xu
+        </p>
+      </div>
+    `;
+
+    content.prepend(result);
+    content.scrollTop = 0;
+  }
+
+  showToast(`Hoàn thành! Em nhận được ${correct * 2} xu.`);
+}
+
+function restartBank() {
+  selectedAnswers = {};
+  submittedBank = false;
+  renderBankQuestions();
+}
+
+function updateStudyStreak() {
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000)
+    .toISOString()
+    .slice(0, 10);
+
+  if (studyData.lastStudyDate === today) {
+    return;
+  }
+
+  if (studyData.lastStudyDate === yesterday) {
+    studyData.streak += 1;
+  } else {
+    studyData.streak = 1;
+  }
+
+  studyData.lastStudyDate = today;
+}
+
+/* =========================================================
+   11. BANK HISTORY
+========================================================= */
+
+function showBankHistory() {
+  const layer = getElement('bankLayer');
+  const title = getElement('bankTitle');
+  const content = getElement('bankContent');
+
+  if (!layer || !title || !content) return;
+
+  title.textContent = 'Lịch sử luyện tập';
+
+  if (!studyData.history.length) {
+    content.innerHTML = `
+      <div class="text-center py-12">
+        <div class="text-5xl mb-4">📖</div>
+        <h3 class="font-bold text-xl text-slate-800 mb-2">
+          Chưa có lịch sử
+        </h3>
+        <p class="text-slate-500">
+          Kết quả các bài luyện tập sẽ xuất hiện tại đây.
+        </p>
+      </div>
+    `;
+  } else {
+    content.innerHTML = `
+      <div class="space-y-3">
+        ${studyData.history.map((item, index) => `
+          <div class="rounded-2xl border border-purple-100 p-4 flex
+                      justify-between gap-4 items-center">
+            <div>
+              <p class="font-bold text-slate-800">
+                ${escapeHTML(item.subject)}
+              </p>
+
+              <p class="text-xs text-slate-500 mt-1">
+                ${formatDate(item.date)}
+              </p>
+
+              <p class="text-sm text-slate-600 mt-1">
+                ${item.correct}/${item.total} câu đúng
+              </p>
+            </div>
+
+            <div class="text-right shrink-0">
+              <p class="text-xl font-bold text-purple-700">
+                ${item.score}/10
+              </p>
+              <p class="text-xs text-slate-500">
+                ${item.percentage}%
+              </p>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  layer.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+/* =========================================================
+   12. KHTN 9 - FORMULAS
+========================================================= */
+
+const KHTN_FORMULAS = [
+  {
+    title: 'Định luật Ôm',
+    formula: 'I = U / R',
+    description: 'Cường độ dòng điện bằng hiệu điện thế chia cho điện trở.'
+  },
+  {
+    title: 'Công suất điện',
+    formula: 'P = U × I',
+    description: 'Công suất điện bằng hiệu điện thế nhân cường độ dòng điện.'
+  },
+  {
+    title: 'Công của dòng điện',
+    formula: 'A = P × t',
+    description: 'Công của dòng điện bằng công suất nhân thời gian.'
+  },
+  {
+    title: 'Điện trở tương đương nối tiếp',
+    formula: 'R = R₁ + R₂',
+    description: 'Điện trở tương đương bằng tổng các điện trở thành phần.'
+  },
+  {
+    title: 'Điện trở tương đương song song',
+    formula: '1/R = 1/R₁ + 1/R₂',
+    description: 'Nghịch đảo điện trở tương đương bằng tổng các nghịch đảo.'
+  },
+  {
+    title: 'Khối lượng riêng',
+    formula: 'D = m / V',
+    description: 'Khối lượng riêng bằng khối lượng chia thể tích.'
+  }
+];
+
+function openKHTN() {
+  hideAllMainViews();
+
+  const page = getElement('subjectApp');
+
+  if (page) {
+    page.classList.remove('hidden');
+  }
+
+  currentSubject = 'KHTN 9';
+
+  renderFormulas();
+  renderKHTNQuizPreview();
+  renderChecklist();
+  updateDashboard();
+  resetTimer();
+
+  switchTab('theory');
+
+  refreshIcons();
+}
+
+function renderFormulas() {
+  const grid = getElement('formulaGrid');
+
+  if (!grid) return;
+
+  grid.innerHTML = KHTN_FORMULAS.map(item => `
+    <div class="rounded-2xl border border-purple-100 bg-white p-4">
+      <h3 class="font-bold text-slate-800 mb-3">
+        ${escapeHTML(item.title)}
+      </h3>
+
+      <div class="rounded-xl bg-purple-50 text-purple-700 p-3
+                  text-center text-xl font-bold mb-3">
+        ${escapeHTML(item.formula)}
+      </div>
+
+      <p class="text-sm text-slate-500">
+        ${escapeHTML(item.description)}
+      </p>
+    </div>
+  `).join('');
+}
+
+function renderKHTNQuizPreview() {
+  const list = getElement('quizList');
+
+  if (!list) return;
+
+  const questions = getSubjectQuestions('KHTN 9');
+
+  if (!questions.length) {
+    list.innerHTML = `
+      <p class="text-slate-500 text-sm">
+        Chưa có câu hỏi KHTN 9 trong question-bank.js.
+      </p>
+    `;
+    return;
+  }
+
+  list.innerHTML = `
+    <div class="rounded-2xl bg-white border border-purple-100 p-5">
+      <div class="flex items-center justify-between gap-4">
+        <div>
+          <h3 class="font-bold text-slate-800">
+            Ngân hàng đề KHTN 9
+          </h3>
+          <p class="text-sm text-slate-500 mt-1">
+            ${questions.length} câu hỏi trắc nghiệm
+          </p>
+        </div>
+
+        <button
+          onclick="openBank('KHTN 9')"
+          class="rounded-xl bg-purple-600 text-white px-4 py-3
+                 font-semibold text-sm"
+        >
+          Bắt đầu
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+/* =========================================================
+   13. KHTN 9 - TABS
+========================================================= */
+
+function switchTab(tabName) {
+  const validTabs = ['theory', 'quiz', 'strategy'];
+
+  if (!validTabs.includes(tabName)) return;
+
+  validTabs.forEach(name => {
+    const panel = getElement(`tab-${name}`);
+    const button = getElement(`tab-btn-${name}`);
+
+    if (panel) {
+      panel.classList.toggle('hidden', name !== tabName);
+    }
+
+    if (button) {
+      button.classList.toggle('bg-purple-600', name === tabName);
+      button.classList.toggle('text-white', name === tabName);
+      button.classList.toggle('bg-white', name !== tabName);
+    }
+  });
+
+  refreshIcons();
+}
+
+/* =========================================================
+   14. KHTN 9 - CHECKLIST
+========================================================= */
 
 const CHECKLIST_ITEMS = [
-  'Ôn tập kiến thức trọng tâm',
-  'Đọc lại công thức cần nhớ',
-  'Làm bài tập vận dụng',
-  'Kiểm tra lại đáp án',
-  'Ghi chú nội dung chưa hiểu'
+  'Ôn lại kiến thức Vật lí.',
+  'Ôn lại kiến thức Hóa học.',
+  'Ôn lại kiến thức Sinh học.',
+  'Học và ghi nhớ các công thức quan trọng.',
+  'Làm bài tập vận dụng.',
+  'Kiểm tra lại những câu trả lời sai.'
 ];
 
 function renderChecklist() {
-  const container = document.getElementById('checklistContainer');
+  const container = getElement('checklistContainer');
 
   if (!container) return;
 
-  let html = '';
+  container.innerHTML = CHECKLIST_ITEMS.map((item, index) => {
+    const key = `khtn-${index}`;
+    const checked = Boolean(studyData.checklist[key]);
 
-  CHECKLIST_ITEMS.forEach(function(item, index) {
-    const checked = studyState.checklist.includes(index);
+    return `
+      <label class="flex gap-3 items-center p-3 rounded-xl
+                    border border-purple-100 bg-white cursor-pointer">
+        <input
+          type="checkbox"
+          ${checked ? 'checked' : ''}
+          onchange="toggleChecklist('${key}', this.checked)"
+          class="w-5 h-5 accent-purple-600"
+        >
 
-    html +=
-      '<label class="glass rounded-2xl p-4 flex items-center gap-3 cursor-pointer">' +
-
-        '<input type="checkbox" ' +
-          (checked ? 'checked' : '') +
-          ' onchange="toggleChecklist(' + index + ', this.checked)" ' +
-          'class="w-5 h-5 accent-violet-500">' +
-
-        '<span class="text-sm font-semibold text-slate-700">' +
-          item +
-        '</span>' +
-
-      '</label>';
-  });
-
-  container.innerHTML = html;
+        <span class="text-sm text-slate-700">
+          ${escapeHTML(item)}
+        </span>
+      </label>
+    `;
+  }).join('');
 
   updateChecklistCount();
 }
 
-function toggleChecklist(index, checked) {
-  if (checked) {
-    if (!studyState.checklist.includes(index)) {
-      studyState.checklist.push(index);
-    }
-  } else {
-    studyState.checklist =
-      studyState.checklist.filter(function(item) {
-        return item !== index;
-      });
-  }
-
-  saveState();
+function toggleChecklist(key, checked) {
+  studyData.checklist[key] = checked;
+  saveStudyData();
   updateChecklistCount();
 }
 
 function updateChecklistCount() {
-  const count = document.getElementById('checklistCount');
+  const count = getElement('checklistCount');
 
-  if (count) {
-    count.textContent =
-      studyState.checklist.length +
-      '/' + CHECKLIST_ITEMS.length +
-      ' nhiệm vụ hoàn thành';
-  }
+  if (!count) return;
+
+  const completed = CHECKLIST_ITEMS.filter((item, index) => {
+    return Boolean(studyData.checklist[`khtn-${index}`]);
+  }).length;
+
+  count.textContent = `${completed}/${CHECKLIST_ITEMS.length} nhiệm vụ`;
 }
 
-/* =====================================================
-   10. TIMER 60 PHÚT
-===================================================== */
+/* =========================================================
+   15. STUDY TIMER
+========================================================= */
 
 function updateTimerDisplay() {
-  const display = document.getElementById('timerDisplay');
-  const bar = document.getElementById('timerProgressBar');
+  const display = getElement('timerDisplay');
 
   if (!display) return;
 
-  const minutes = Math.floor(timerRemaining / 60);
-  const seconds = timerRemaining % 60;
+  const minutes = Math.floor(timerSeconds / 60);
+  const seconds = timerSeconds % 60;
 
   display.textContent =
-    String(minutes).padStart(2, '0') + ':' +
-    String(seconds).padStart(2, '0');
+    `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 
-  if (bar) {
-    bar.style.width =
-      (timerRemaining / 3600 * 100) + '%';
+  const progress = getElement('timerProgressBar');
+
+  if (progress) {
+    const percentage = ((3600 - timerSeconds) / 3600) * 100;
+    progress.style.width = `${percentage}%`;
+  }
+
+  const status = getElement('timerStatus');
+
+  if (status) {
+    status.textContent = timerRunning
+      ? 'Đang tập trung học tập'
+      : timerSeconds === 0
+        ? 'Đã hoàn thành phiên học'
+        : 'Sẵn sàng bắt đầu';
+  }
+
+  const button = getElement('timerToggleBtn');
+
+  if (button) {
+    button.textContent = timerRunning ? 'Tạm dừng' : 'Bắt đầu';
   }
 }
 
 function toggleTimer() {
-  const button = document.getElementById('timerToggleBtn');
-  const status = document.getElementById('timerStatus');
-
   if (timerRunning) {
-    clearInterval(timerInterval);
-    timerRunning = false;
-
-    if (button) button.textContent = 'Tiếp tục';
-    if (status) status.textContent = 'Đồng hồ đang tạm dừng.';
-
+    stopTimer();
     return;
   }
 
-  if (timerRemaining <= 0) {
+  if (timerSeconds <= 0) {
     resetTimer();
   }
 
   timerRunning = true;
 
-  if (button) button.textContent = 'Tạm dừng';
-  if (status) status.textContent = 'Đang tập trung học tập.';
+  timerInterval = setInterval(() => {
+    timerSeconds--;
 
-  timerInterval = setInterval(function() {
-    timerRemaining--;
+    if (timerSeconds <= 0) {
+      timerSeconds = 0;
+      stopTimer();
+
+      showToast('Hoàn thành 60 phút học tập! 🎉');
+
+      studyData.coins += 10;
+      saveStudyData();
+      updateDashboard();
+    }
 
     updateTimerDisplay();
-
-    if (timerRemaining <= 0) {
-      clearInterval(timerInterval);
-      timerRunning = false;
-
-      if (button) button.textContent = 'Bắt đầu';
-
-      if (status) {
-        status.textContent = 'Đã hoàn thành 60 phút học tập!';
-      }
-
-      showToast('🎉 Hoàn thành phiên học 60 phút!');
-    }
   }, 1000);
-}
-
-function resetTimer() {
-  clearInterval(timerInterval);
-
-  timerRunning = false;
-  timerRemaining = 3600;
-
-  const button = document.getElementById('timerToggleBtn');
-  const status = document.getElementById('timerStatus');
-
-  if (button) button.textContent = 'Bắt đầu';
-  if (status) status.textContent = 'Sẵn sàng bắt đầu.';
 
   updateTimerDisplay();
 }
 
-/* =====================================================
-   11. VOICE CHECK
-===================================================== */
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+  timerRunning = false;
+  updateTimerDisplay();
+}
+
+function resetTimer() {
+  stopTimer();
+
+  timerSeconds = 60 * 60;
+
+  updateTimerDisplay();
+}
+
+/* =========================================================
+   16. SOCIAL STUDIES 9
+========================================================= */
+
+function openSocialStudies() {
+  hideAllMainViews();
+
+  const page = getElement('socialStudiesApp');
+
+  if (page) {
+    page.classList.remove('hidden');
+  }
+
+  currentSocialSubject = 'Lịch sử 9';
+  currentSubject = 'Lịch sử & Địa lí 9';
+
+  selectSocialSubject(currentSocialSubject);
+  switchSocialTab('mcq');
+
+  refreshIcons();
+}
+
+function selectSocialSubject(subjectName) {
+  if (!['Lịch sử 9', 'Địa lí 9'].includes(subjectName)) {
+    return;
+  }
+
+  currentSocialSubject = subjectName;
+
+  const name = getElement('socialSubjectName');
+
+  if (name) {
+    name.textContent = subjectName;
+  }
+
+  document.querySelectorAll('[data-social-subject]').forEach(button => {
+    const active = button.dataset.socialSubject === subjectName;
+
+    button.classList.toggle('bg-purple-600', active);
+    button.classList.toggle('text-white', active);
+  });
+
+  switchSocialTab('mcq');
+}
+
+function switchSocialTab(tabName) {
+  const validTabs = ['mcq', 'truefalse', 'short', 'essay'];
+
+  if (!validTabs.includes(tabName)) return;
+
+  document.querySelectorAll('[data-social-tab]').forEach(button => {
+    const active = button.dataset.socialTab === tabName;
+
+    button.classList.toggle('bg-purple-600', active);
+    button.classList.toggle('text-white', active);
+  });
+
+  renderSocialContent(tabName);
+}
+
+function renderSocialContent(tabName) {
+  const content = getElement('socialContent');
+
+  if (!content) return;
+
+  if (tabName === 'mcq') {
+    const questions = getSubjectQuestions(currentSocialSubject);
+
+    content.innerHTML = `
+      <div class="rounded-2xl bg-white border border-purple-100 p-5">
+        <h3 class="font-bold text-lg text-slate-800 mb-2">
+          Trắc nghiệm ${escapeHTML(currentSocialSubject)}
+        </h3>
+
+        <p class="text-sm text-slate-500 mb-4">
+          ${questions.length
+            ? `Hiện có ${questions.length} câu hỏi trong ngân hàng đề.`
+            : 'Chưa có câu hỏi trong ngân hàng đề.'}
+        </p>
+
+        <button
+          onclick="openBank('${escapeHTML(currentSocialSubject)}')"
+          class="rounded-xl bg-purple-600 text-white px-5 py-3 font-semibold"
+        >
+          Làm bài trắc nghiệm
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  const messages = {
+    truefalse: {
+      title: 'Câu hỏi đúng / sai',
+      description: 'Phần này cần dữ liệu câu hỏi đúng / sai riêng. Hiện tại question-bank.js đang sử dụng cấu trúc trắc nghiệm 4 lựa chọn.'
+    },
+    short: {
+      title: 'Câu hỏi trả lời ngắn',
+      description: 'Phần này cần bộ câu hỏi và đáp án ngắn riêng để hệ thống có thể chấm tự động chính xác.'
+    },
+    essay: {
+      title: 'Câu hỏi tự luận',
+      description: 'Phần này cần đề bài và hướng dẫn chấm tự luận. Hệ thống chưa tự động chấm nội dung tự luận.'
+    }
+  };
+
+  const message = messages[tabName];
+
+  content.innerHTML = `
+    <div class="rounded-2xl border border-purple-100 bg-white p-6">
+      <div class="text-4xl mb-3">📚</div>
+
+      <h3 class="font-bold text-lg text-slate-800 mb-2">
+        ${message.title}
+      </h3>
+
+      <p class="text-sm text-slate-500 leading-relaxed">
+        ${message.description}
+      </p>
+    </div>
+  `;
+}
+
+/* =========================================================
+   17. VOICE CHECK - SPEECH RECOGNITION
+========================================================= */
 
 function startVoiceCheck() {
   const SpeechRecognition =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
+    window.SpeechRecognition || window.webkitSpeechRecognition;
 
   if (!SpeechRecognition) {
-    showToast('Trình duyệt chưa hỗ trợ nhận diện giọng nói.');
+    showToast('Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome.');
     return;
   }
 
-  if (!window.isSecureContext) {
-    showToast('VOICE CHECK cần HTTPS hoặc localhost.');
-    return;
-  }
-
-  if (recognition) {
+  if (speechRecognition) {
     try {
-      recognition.stop();
+      speechRecognition.stop();
     } catch (error) {
-      console.warn(error);
+      // Recognition may already be stopped.
     }
   }
 
-  recognition = new SpeechRecognition();
+  speechTranscript = '';
 
-  recognition.lang = 'vi-VN';
-  recognition.continuous = true;
-  recognition.interimResults = true;
+  const transcriptBox = getElement('voiceTranscript');
+  const resultBox = getElement('voiceResult');
+  const status = getElement('voiceStatus');
 
-  voiceTranscript = '';
-
-  const startButton = document.getElementById('voiceStartBtn');
-  const stopButton = document.getElementById('voiceStopBtn');
-  const status = document.getElementById('voiceStatus');
-  const transcript = document.getElementById('voiceTranscript');
-  const result = document.getElementById('voiceResult');
-
-  if (startButton) startButton.classList.add('hidden');
-  if (stopButton) stopButton.classList.remove('hidden');
-
-  if (transcript) {
-    transcript.classList.remove('hidden');
-    transcript.textContent = 'Đang lắng nghe...';
+  if (transcriptBox) {
+    transcriptBox.textContent = 'Đang chờ giọng nói...';
   }
 
-  if (result) {
-    result.classList.add('hidden');
-    result.innerHTML = '';
+  if (resultBox) {
+    resultBox.textContent = '';
   }
 
   if (status) {
-    status.textContent = '🎙 Đang nhận diện giọng nói tiếng Việt...';
+    status.textContent = 'Đang nghe...';
   }
 
-  recognition.onresult = function(event) {
+  speechRecognition = new SpeechRecognition();
+
+  speechRecognition.lang = 'vi-VN';
+  speechRecognition.continuous = true;
+  speechRecognition.interimResults = true;
+
+  speechRecognition.onresult = event => {
     let finalText = '';
     let interimText = '';
 
-    for (
-      let i = event.resultIndex;
-      i < event.results.length;
-      i++
-    ) {
-      const spokenText = event.results[i][0].transcript;
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const transcript = event.results[i][0].transcript;
 
       if (event.results[i].isFinal) {
-        finalText += spokenText + ' ';
+        finalText += transcript + ' ';
       } else {
-        interimText += spokenText;
+        interimText += transcript;
       }
     }
 
-    voiceTranscript += finalText;
+    speechTranscript += finalText;
 
-    if (transcript) {
-      transcript.textContent =
-        (voiceTranscript + interimText).trim();
+    if (transcriptBox) {
+      transcriptBox.textContent =
+        (speechTranscript + interimText).trim() || 'Đang nhận diện...';
     }
   };
 
-  recognition.onerror = function(event) {
+  speechRecognition.onerror = event => {
     if (status) {
-      status.textContent = 'Lỗi nhận diện: ' + event.error;
+      status.textContent = `Lỗi nhận diện: ${event.error}`;
     }
 
-    finishVoiceUI();
+    if (event.error !== 'no-speech') {
+      showToast('Không thể nhận diện giọng nói. Em thử lại nhé.');
+    }
   };
 
-  recognition.onend = function() {
-    finishVoiceUI();
+  speechRecognition.onend = () => {
+    if (status) {
+      status.textContent = 'Đã dừng nhận diện.';
+    }
   };
 
   try {
-    recognition.start();
+    speechRecognition.start();
   } catch (error) {
-    showToast('Không thể khởi động micro.');
-    finishVoiceUI();
+    showToast('Không thể khởi động micro. Hãy kiểm tra quyền truy cập.');
   }
 }
 
 function stopVoiceCheck() {
-  if (recognition) {
+  if (speechRecognition) {
     try {
-      recognition.stop();
+      speechRecognition.stop();
     } catch (error) {
-      console.warn(error);
+      // Ignore stop errors.
     }
   }
-}
 
-function finishVoiceUI() {
-  const startButton = document.getElementById('voiceStartBtn');
-  const stopButton = document.getElementById('voiceStopBtn');
-  const status = document.getElementById('voiceStatus');
-  const result = document.getElementById('voiceResult');
-
-  if (startButton) startButton.classList.remove('hidden');
-  if (stopButton) stopButton.classList.add('hidden');
+  const transcriptBox = getElement('voiceTranscript');
+  const resultBox = getElement('voiceResult');
+  const status = getElement('voiceStatus');
 
   if (status) {
-    status.textContent = voiceTranscript.trim()
-      ? 'Đã hoàn thành nhận diện giọng nói.'
-      : 'Chưa nhận diện được nội dung.';
+    status.textContent = 'Đã hoàn thành nhận diện.';
   }
 
-  if (result && voiceTranscript.trim()) {
-    result.classList.remove('hidden');
+  if (transcriptBox) {
+    transcriptBox.textContent =
+      speechTranscript.trim() || 'Chưa nhận diện được nội dung.';
+  }
 
-    result.innerHTML =
-      '<div class="social-answer">' +
-        '<b>Đã nhận diện giọng nói.</b>' +
-        '<p class="mt-2">' +
-          'Nội dung nhận diện đã được hiển thị ở phía trên.' +
-        '</p>' +
-        '<p class="mt-2 text-xs">' +
-          'Chưa có bộ đáp án và thang điểm tương ứng được ' +
-          'kết nối nên hệ thống chưa thể đưa ra điểm số đáng tin cậy.' +
-        '</p>' +
-      '</div>';
+  if (resultBox) {
+    resultBox.textContent = speechTranscript.trim()
+      ? 'Đã ghi nhận nội dung em đọc. Muốn chấm đúng/sai tự động, cần có đoạn văn hoặc đáp án chuẩn để đối chiếu.'
+      : 'Chưa có nội dung được nhận diện.';
   }
 }
 
-/* =====================================================
-   12. RESET PROGRESS
-===================================================== */
+/* =========================================================
+   18. DASHBOARD
+========================================================= */
 
-function openResetModal() {
-  const modal = document.getElementById('resetModal');
+function updateDashboard() {
+  const coins = getElement('coinsDisplay');
+  const streak = getElement('streakDisplay');
+  const progressText = getElement('progressText');
+  const progressBar = getElement('progressBar');
 
-  if (modal) {
-    modal.classList.remove('hidden');
+  if (coins) {
+    coins.textContent = studyData.coins;
+  }
+
+  if (streak) {
+    streak.textContent = studyData.streak;
+  }
+
+  if (progressText) {
+    progressText.textContent = studyData.completed;
+  }
+
+  if (progressBar) {
+    const percentage = Math.min(studyData.completed * 10, 100);
+    progressBar.style.width = `${percentage}%`;
   }
 }
+
+/* =========================================================
+   19. RESET DATA
+========================================================= */
 
 function closeResetModal() {
-  const modal = document.getElementById('resetModal');
+  const modal = getElement('resetModal');
 
   if (modal) {
     modal.classList.add('hidden');
@@ -830,90 +1415,75 @@ function closeResetModal() {
 }
 
 function confirmReset() {
-  studyState = {
-    coins: 10,
-    streak: 0,
-    completed: [],
-    checklist: [],
-    lastStudyDate: ''
-  };
+  const confirmed = window.confirm(
+    'Em có chắc chắn muốn xóa toàn bộ tiến trình học tập và lịch sử làm bài trên thiết bị này không?'
+  );
 
-  saveState();
-  updateDashboard();
+  if (!confirmed) return;
+
+  studyData = structuredClone(DEFAULT_DATA);
+
+  saveStudyData();
+
+  selectedAnswers = {};
+  submittedBank = false;
+
+  resetTimer();
   renderChecklist();
+  updateDashboard();
+
   closeResetModal();
 
-  showToast('Đã đặt lại tiến độ học tập.');
+  showToast('Đã đặt lại tiến trình học tập.');
 }
 
-/* =====================================================
-   13. TOAST
-===================================================== */
+/* =========================================================
+   20. KEYBOARD AND MODAL EVENTS
+========================================================= */
 
-function showToast(message) {
-  const toast = document.getElementById('toast');
-
-  if (!toast) return;
-
-  toast.textContent = message;
-  toast.classList.remove('hidden');
-
-  clearTimeout(toastTimeout);
-
-  toastTimeout = setTimeout(function() {
-    toast.classList.add('hidden');
-  }, 3000);
-}
-
-/* =====================================================
-   14. ICONS
-===================================================== */
-
-function refreshIcons() {
-  if (window.lucide) {
-    window.lucide.createIcons();
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    closeBank();
   }
-}
+});
 
-/* =====================================================
-   15. GLOBAL FUNCTIONS
-===================================================== */
+document.addEventListener('click', event => {
+  const layer = getElement('bankLayer');
 
-window.showGrade = showGrade;
-window.showSection = showSection;
-window.backToHome = backToHome;
-window.backToGrade = backToGrade;
-window.backToSubjects = backToSubjects;
+  if (layer && event.target === layer) {
+    closeBank();
+  }
+});
 
-window.openSubjectByIndex = openSubjectByIndex;
-window.openSubject = openSubject;
-
-window.switchTab = switchTab;
-window.switchSocialTab = switchSocialTab;
-
-window.toggleChecklist = toggleChecklist;
-
-window.toggleTimer = toggleTimer;
-window.resetTimer = resetTimer;
-
-window.startVoiceCheck = startVoiceCheck;
-window.stopVoiceCheck = stopVoiceCheck;
-
-window.openResetModal = openResetModal;
-window.closeResetModal = closeResetModal;
-window.confirmReset = confirmReset;
-
-/* =====================================================
-   16. INITIALIZE
-===================================================== */
+/* =========================================================
+   21. INITIALIZATION
+========================================================= */
 
 function initializeStudyStudio() {
-  loadState();
+  updateDashboard();
 
-  showSection('studyHome');
+  if (getElement('subjectGrid')) {
+    renderSubjectGrid();
+  }
 
-  renderChecklist();
+  if (getElement('formulaGrid')) {
+    renderFormulas();
+  }
+
+  if (getElement('checklistContainer')) {
+    renderChecklist();
+  }
+
   updateTimerDisplay();
+
+  // Mở trang chủ khi bắt đầu.
+  hideAllMainViews();
+
+  const home = getElement('studyHome');
+
+  if (home) {
+    home.classList.remove('hidden');
+  }
 
   refreshIcons();
 
@@ -921,990 +1491,40 @@ function initializeStudyStudio() {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener(
-    'DOMContentLoaded',
-    initializeStudyStudio
-  );
+  document.addEventListener('DOMContentLoaded', initializeStudyStudio);
 } else {
   initializeStudyStudio();
 }
 
-/* =====================================================
-   STUDY STUDIO — QUESTION BANK DATA
-===================================================== */
+/* =========================================================
+   22. EXPOSE FUNCTIONS TO HTML
+========================================================= */
 
-window.QUESTION_BANK = {
-  khtn9: {
-    name: "Khoa học tự nhiên 9",
+window.showGrade = showGrade;
+window.backToHome = backToHome;
+window.backToGrade = backToGrade;
 
-    mcq: [
-      "B","B","A","B","C","D","?","C","D","B",
-      "B","A","A","D","B","A","A","D","B","B",
-      "C","A","D","B","A","C","D","D","D","B",
-      "D","A","A","D","D","C","A","C","A","C"
-    ],
+window.openSubject = openSubject;
 
-    trueFalse: [
-      ["S","Đ","S","Đ"],
-      ["Đ","S","Đ","Đ"],
-      ["Đ","Đ","Đ","S"],
-      ["Đ","Đ","S","S"],
-      ["Đ","S","Đ","S"],
-      ["Đ","Đ","Đ","S"],
-      ["Đ","Đ","S","S"],
-      ["S","Đ","Đ","S"],
-      ["Đ","S","Đ","Đ"],
-      ["Đ","Đ","S","Đ"],
-      ["Đ","Đ","Đ","S"],
-      ["Đ","Đ","Đ","S"]
-    ],
+window.switchTab = switchTab;
+window.toggleTimer = toggleTimer;
+window.resetTimer = resetTimer;
 
-    shortAnswer: [
-      { answer: "25 J", explanation: "Wđ = 1/2 × m × v² = 1/2 × 2 × 5² = 25 J." },
-      { answer: "16 J", explanation: "Wđ = 1/2 × 0,5 × 8² = 16 J." },
-      { answer: "150 J", explanation: "Wt = mgh = 3 × 10 × 5 = 150 J." },
-      { answer: "80 J", explanation: "Wt = 2 × 10 × 4 = 80 J." },
-      { answer: "116 J", explanation: "W = Wđ + Wt = 1/2 × 2 × 6² + 2 × 10 × 4 = 116 J." },
-      { answer: "750 J", explanation: "A = mgh = 15 × 10 × 5 = 750 J." },
-      { answer: "5000 W", explanation: "P = A/t = 1000 × 10 × 6 / 12 = 5000 W." },
-      { answer: "50 W", explanation: "P = A/t = 500 × 3 / 30 = 50 W." },
-      { answer: "1,5", explanation: "Áp dụng định luật khúc xạ: n = sin 45° / sin 28° ≈ 1,5." },
-      { answer: "5", explanation: "Zn, Mg, Fe, Al và Na phản ứng với dung dịch HCl loãng." },
-      { answer: "3", explanation: "Au, Cu và Ag không phản ứng với dung dịch CuSO₄." }
-    ],
+window.openBank = openBank;
+window.closeBank = closeBank;
+window.openBankForCurrentSubject = openBankForCurrentSubject;
+window.showBankHistory = showBankHistory;
+window.selectBankAnswer = selectBankAnswer;
+window.submitBank = submitBank;
+window.restartBank = restartBank;
 
-    essay: [
-      {
-        title: "Bài tập mạch điện",
-        answers: [
-          "Mạch nối tiếp: R tương đương = 100 Ω; I = 0,24 A; P = 5,76 W; điện năng trong 10 phút = 3456 J.",
-          "Mạch song song: R tương đương = 6 Ω; I1 = 0,8 A; I2 = 1,2 A; I = 2 A; P = 24 W; điện năng trong 5 phút = 7200 J.",
-          "I = 1,5 A; U = 45 V; khi mắc thêm R3 để dòng điện giảm một nửa: R3 = 30 Ω; công suất ban đầu = 67,5 W; điện năng trong 180 giây = 12150 J."
-        ]
-      },
-      {
-        title: "Tính chất hóa học của kim loại",
-        answers: [
-          "3Fe + 2O₂ → Fe₃O₄.",
-          "2Fe + 3Cl₂ → 2FeCl₃.",
-          "Fe + 2HCl → FeCl₂ + H₂.",
-          "2Na + 2H₂O → 2NaOH + H₂.",
-          "Cu + 2AgNO₃ → Cu(NO₃)₂ + 2Ag.",
-          "Fe + CuSO₄ → FeSO₄ + Cu.",
-          "2Al + 3CuSO₄ → Al₂(SO₄)₃ + 3Cu.",
-          "Zn + CuSO₄ → ZnSO₄ + Cu."
-        ]
-      }
-    ]
-  },
+window.selectSocialSubject = selectSocialSubject;
+window.switchSocialTab = switchSocialTab;
 
-  history9: {
-    name: "Lịch sử 9",
+window.startVoiceCheck = startVoiceCheck;
+window.stopVoiceCheck = stopVoiceCheck;
 
-    mcq: [
-      "B","C","A","B","D","C","A","D","C",
-      "B","B","D","D","B","C","D","C","D"
-    ],
+window.toggleChecklist = toggleChecklist;
 
-    trueFalse: [
-      ["S","S","Đ","Đ"],
-      ["Đ","S","Đ","S"],
-      ["Đ","S","Đ","S"],
-      ["S","Đ","Đ","S"]
-    ],
-
-    shortAnswer: [
-      { answer: "Tổng thống Truman." },
-      { answer: "Liên Xô phóng tàu vũ trụ Vostok 1, đưa Yuri Gagarin trở thành người đầu tiên bay vào vũ trụ năm 1961." },
-      { answer: "Cải tổ thiếu đồng bộ, không hiệu quả." },
-      { answer: "Mỹ." },
-      { answer: "Quá trình hình thành Liên minh châu Âu (EU), gắn với Hiệp ước Maastricht năm 1992 và EU chính thức ra đời năm 1993." },
-      { answer: "Thực hiện cuộc cách mạng dân tộc dân chủ, đấu tranh chống các chế độ độc tài thân Mỹ." }
-    ],
-
-    essay: [
-      {
-        title: "Nguyên nhân và hậu quả của Chiến tranh lạnh",
-        answer: "Sau Chiến tranh thế giới thứ hai, quan hệ đồng minh giữa Liên Xô và Mỹ chuyển sang đối đầu. Mỹ muốn xác lập vị trí bá chủ thế giới, trong khi Liên Xô bảo vệ thành quả và con đường xã hội chủ nghĩa. Học thuyết Truman tháng 3/1947 đánh dấu sự khởi đầu Chiến tranh lạnh. Hậu quả là thế giới luôn căng thẳng, chạy đua vũ trang, xuất hiện nhiều cuộc chiến tranh cục bộ và nguy cơ chiến tranh thế giới."
-      },
-      {
-        title: "Sự sụp đổ của chủ nghĩa xã hội ở Liên Xô",
-        answer: "Kinh tế trì trệ, sản xuất và nông nghiệp suy giảm, đời sống nhân dân gặp khó khăn. Hệ thống chính trị có nhiều sai lầm, thiếu dân chủ, quan liêu và tham nhũng. Công cuộc cải tổ không đạt hiệu quả, nội bộ lãnh đạo mất đoàn kết, làm suy yếu đất nước."
-      },
-      {
-        title: "Ý nghĩa Cách mạng tháng Tám và vai trò của Đảng",
-        answer: "Cách mạng tháng Tám năm 1945 lật đổ ách thống trị của thực dân, phát xít và chế độ phong kiến, lập nên nước Việt Nam Dân chủ Cộng hòa, mở ra kỉ nguyên độc lập, tự do. Đảng đã chuẩn bị lực lượng, lãnh đạo nhân dân đấu tranh, đề ra đường lối phù hợp và chớp thời cơ để giành chính quyền."
-      }
-    ]
-  },
-
-  geography9: {
-    name: "Địa lí 9",
-
-    mcq: [
-      "A","B","B","C","C","A","D","A","A",
-      "D","C","C","D","C","D","C","B","?"
-    ],
-
-    trueFalse: [
-      ["Đ","S","Đ","Đ"],
-      ["S","Đ","Đ","Đ"],
-      ["S","S","Đ","Đ"],
-      ["S","S","Đ","S"]
-    ],
-
-    shortAnswer: [
-      { answer: "0,35%", explanation: "Tỉ trọng đường sắt = 5660 / 1621598,9 × 100 ≈ 0,35%." },
-      { answer: "80,37%", explanation: "Tỉ trọng đường bộ = 1303327,9 / 1621598,9 × 100 ≈ 80,37%." },
-      { answer: "0,02%", explanation: "Tỉ trọng đường hàng không = 283,9 / 1621598,9 × 100 ≈ 0,02%." },
-      { answer: "346,7%", explanation: "(26,8 - 6,0) / 6,0 × 100 ≈ 346,7%." },
-      { answer: "78,0%", explanation: "(316,4 - 177,8) / 177,8 × 100 ≈ 78,0%." },
-      { answer: "11,8 lần", explanation: "316,4 / 26,8 ≈ 11,8 lần." }
-    ],
-
-    essay: [
-      {
-        title: "Một số ngành công nghiệp chủ yếu",
-        answer: "Công nghiệp chế biến lương thực, thực phẩm chiếm tỉ trọng lớn, ứng dụng công nghệ hiện đại và phân bố rộng. Các trung tâm lớn gồm Thành phố Hồ Chí Minh, Hà Nội, Hải Phòng, Đồng Nai và Đà Nẵng. Công nghiệp điện tử, máy tính là ngành công nghệ cao, phát triển nhanh, tập trung ở Hà Nội, Bắc Ninh, Thái Nguyên và Thành phố Hồ Chí Minh."
-      },
-      {
-        title: "Công nghiệp xanh",
-        answer: "Công nghiệp xanh hướng đến tái chế chất thải, sử dụng tiết kiệm tài nguyên và năng lượng, giảm ô nhiễm, bảo vệ môi trường và sức khỏe con người thông qua ứng dụng công nghệ tiên tiến."
-      },
-      {
-        title: "Thế mạnh tự nhiên của vùng Trung du và miền núi Bắc Bộ",
-        answer: "Địa hình đồi núi thuận lợi phát triển lâm nghiệp, chăn nuôi gia súc lớn và cây công nghiệp. Đất feralit thích hợp trồng chè, cây ăn quả. Khí hậu có mùa đông lạnh thuận lợi trồng cây cận nhiệt và ôn đới. Địa hình karst, hang động, thác nước và vườn quốc gia tạo tiềm năng du lịch."
-      },
-      {
-        title: "Thành phần dân tộc",
-        answer: "Vùng có thành phần dân tộc đa dạng như Kinh, Tày, Nùng, Thái, Mường, Dao, Mông. Các dân tộc phân bố xen kẽ, tạo nên bản sắc văn hóa phong phú với nhiều phong tục, tập quán và truyền thống đặc sắc."
-      }
-    ]
-  }
-};
-
-/* Hàm lấy đáp án ngân hàng đề */
-window.getBankAnswer = function(subject, type, questionIndex) {
-  const bank = window.QUESTION_BANK[subject];
-  if (!bank) return null;
-
-  const data = bank[type];
-  if (!data) return null;
-
-  return data[questionIndex] ?? null;
-};
-
-console.log("Study Studio: Đã nạp dữ liệu ngân hàng đề!");
-
-/* =====================================================
-   STUDY STUDIO — QUESTION BANK INTEGRATION
-   Dán đoạn này vào CUỐI app.js
-===================================================== */
-
-(function () {
-  "use strict";
-
-  /* ---------- 1. CẤU HÌNH ---------- */
-
-  let socialSubject = "history9";
-  let khtnQuestionType = "mcq";
-
-  const QUESTION_TYPES = {
-    mcq: "Trắc nghiệm",
-    trueFalse: "Đúng / Sai",
-    shortAnswer: "Trả lời ngắn",
-    essay: "Tự luận"
-  };
-
-  const SUBJECT_NAMES = {
-    khtn9: "Khoa học tự nhiên 9",
-    history9: "Lịch sử 9",
-    geography9: "Địa lí 9"
-  };
-
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, function (char) {
-      return {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      }[char];
-    });
-  }
-
-  function getBank(subject) {
-    return window.QUESTION_BANK?.[subject] || null;
-  }
-
-  function getTypeData(bank, type) {
-    if (!bank) return [];
-
-    if (type === "trueFalse") return bank.trueFalse || [];
-    if (type === "shortAnswer") return bank.shortAnswer || [];
-    if (type === "essay") return bank.essay || [];
-
-    return bank.mcq || [];
-  }
-
-  /* ---------- 2. TẠO THẺ CÂU HỎI ---------- */
-
-  function createCard(title, content, answer, explanation = "") {
-    return `
-      <article class="glass rounded-3xl p-5 sm:p-6 border border-white shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h3 class="font-extrabold text-slate-800">${title}</h3>
-          <span class="text-xs font-bold text-violet-500 bg-violet-50 px-3 py-1.5 rounded-full">
-            Đáp án tham khảo
-          </span>
-        </div>
-
-        <div class="text-sm text-slate-600 leading-7">
-          ${content}
-        </div>
-
-        <div class="mt-4 rounded-2xl bg-violet-50 border border-violet-100 p-4">
-          <div class="text-xs font-extrabold text-violet-600 mb-2">
-            ĐÁP ÁN
-          </div>
-          <div class="font-bold text-slate-800">${answer}</div>
-          ${
-            explanation
-              ? `<p class="text-sm text-slate-600 mt-2 leading-7">${explanation}</p>`
-              : ""
-          }
-        </div>
-      </article>
-    `;
-  }
-
-  function missingQuestionNotice() {
-    return `
-      <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 mt-3">
-        <p class="text-sm font-bold text-amber-800">
-          Chưa có nội dung đề bài
-        </p>
-        <p class="text-xs text-amber-700 mt-1 leading-6">
-          Hiện dữ liệu mới có đáp án. Cần bổ sung đề bài gốc để luyện tập và chấm điểm chính xác.
-        </p>
-      </div>
-    `;
-  }
-
-  /* ---------- 3. HIỂN THỊ TRẮC NGHIỆM ---------- */
-
-  function renderMCQ(subject) {
-    const bank = getBank(subject);
-    const answers = bank?.mcq || [];
-
-    if (!answers.length) {
-      return `<p class="text-sm text-slate-500">Chưa có dữ liệu trắc nghiệm.</p>`;
-    }
-
-    return answers.map(function (answer, index) {
-      const answerText = answer === "?"
-        ? "Chưa xác định được đáp án"
-        : "Đáp án đúng: " + answer;
-
-      return createCard(
-        "Câu " + (index + 1),
-        missingQuestionNotice(),
-        answerText
-      );
-    }).join("");
-  }
-
-  /* ---------- 4. HIỂN THỊ ĐÚNG / SAI ---------- */
-
-  function renderTrueFalse(subject) {
-    const bank = getBank(subject);
-    const questions = bank?.trueFalse || [];
-
-    if (!questions.length) {
-      return `<p class="text-sm text-slate-500">Chưa có dữ liệu đúng / sai.</p>`;
-    }
-
-    return questions.map(function (answers, index) {
-      const answerHTML = answers.map(function (value, i) {
-        const label = ["a", "b", "c", "d"][i];
-
-        return `
-          <div class="flex items-center justify-between bg-white/80 rounded-xl p-3 mt-2">
-            <span class="font-bold text-slate-600">Ý ${label.toUpperCase()}</span>
-            <span class="font-extrabold ${value === "Đ" ? "text-emerald-600" : "text-rose-500"}">
-              ${value === "Đ" ? "ĐÚNG" : "SAI"}
-            </span>
-          </div>
-        `;
-      }).join("");
-
-      return createCard(
-        "Câu " + (index + 1),
-        missingQuestionNotice(),
-        answerHTML
-      );
-    }).join("");
-  }
-
-  /* ---------- 5. HIỂN THỊ TRẢ LỜI NGẮN ---------- */
-
-  function renderShortAnswer(subject) {
-    const bank = getBank(subject);
-    const questions = bank?.shortAnswer || [];
-
-    if (!questions.length) {
-      return `<p class="text-sm text-slate-500">Chưa có dữ liệu trả lời ngắn.</p>`;
-    }
-
-    return questions.map(function (item, index) {
-      return createCard(
-        "Câu " + (index + 1),
-        missingQuestionNotice(),
-        escapeHTML(item.answer || "Chưa có đáp án"),
-        escapeHTML(item.explanation || "")
-      );
-    }).join("");
-  }
-
-  /* ---------- 6. HIỂN THỊ TỰ LUẬN ---------- */
-
-  function renderEssay(subject) {
-    const bank = getBank(subject);
-    const questions = bank?.essay || [];
-
-    if (!questions.length) {
-      return `<p class="text-sm text-slate-500">Chưa có dữ liệu tự luận.</p>`;
-    }
-
-    return questions.map(function (item, index) {
-      let answersHTML = "";
-
-      if (Array.isArray(item.answers)) {
-        answersHTML = item.answers.map(function (answer, i) {
-          return `
-            <div class="mt-3 p-3 rounded-xl bg-white/80">
-              <p class="text-xs font-bold text-violet-600 mb-1">
-                Ý ${i + 1}
-              </p>
-              <p class="text-sm text-slate-700 leading-7">
-                ${escapeHTML(answer)}
-              </p>
-            </div>
-          `;
-        }).join("");
-      } else {
-        answersHTML = `
-          <p class="text-sm text-slate-700 leading-7">
-            ${escapeHTML(item.answer || "Chưa có bài giải.")}
-          </p>
-        `;
-      }
-
-      return `
-        <article class="glass rounded-3xl p-5 sm:p-6 border border-white shadow-sm">
-          <div class="text-xs font-bold text-violet-500 mb-2">
-            BÀI TỰ LUẬN ${index + 1}
-          </div>
-          <h3 class="font-extrabold text-lg text-slate-800 mb-4">
-            ${escapeHTML(item.title || "Bài tập")}
-          </h3>
-          ${missingQuestionNotice()}
-          <div class="mt-4 rounded-2xl bg-violet-50 border border-violet-100 p-4">
-            <p class="text-xs font-extrabold text-violet-600 mb-3">
-              BÀI GIẢI THAM KHẢO
-            </p>
-            ${answersHTML}
-          </div>
-        </article>
-      `;
-    }).join("");
-  }
-
-  /* ---------- 7. CHỌN DẠNG BÀI KHTN ---------- */
-
-  function renderKhtnBank() {
-    const container = document.getElementById("quizList");
-    if (!container) return;
-
-    const bank = getBank("khtn9");
-    if (!bank) return;
-
-    const renderers = {
-      mcq: renderMCQ,
-      trueFalse: renderTrueFalse,
-      shortAnswer: renderShortAnswer,
-      essay: renderEssay
-    };
-
-    const count = getTypeData(bank, khtnQuestionType).length;
-
-    container.innerHTML = `
-      <div class="glass rounded-3xl p-5 mb-5">
-        <h2 class="font-extrabold text-xl text-slate-800">
-          Ngân hàng đề KHTN 9
-        </h2>
-        <p class="text-sm text-slate-500 mt-2">
-          Chọn dạng bài để xem dữ liệu và đáp án tham khảo.
-        </p>
-
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5">
-          ${Object.entries(QUESTION_TYPES).map(function ([key, label]) {
-            return `
-              <button
-                type="button"
-                onclick="selectKhtnQuestionType('${key}')"
-                class="rounded-xl px-3 py-3 text-xs sm:text-sm font-bold ${
-                  khtnQuestionType === key
-                    ? "bg-violet-500 text-white"
-                    : "bg-white text-slate-600"
-                }">
-                ${label}
-              </button>
-            `;
-          }).join("")}
-        </div>
-      </div>
-
-      <div class="flex items-center justify-between gap-3 mb-4">
-        <h3 class="font-extrabold text-slate-800">
-          ${QUESTION_TYPES[khtnQuestionType]}
-        </h3>
-        <span class="text-xs text-slate-400">
-          ${count} mục dữ liệu
-        </span>
-      </div>
-
-      <div class="space-y-4">
-        ${renderers[khtnQuestionType]("khtn9")}
-      </div>
-    `;
-  }
-
-  window.selectKhtnQuestionType = function (type) {
-    if (!QUESTION_TYPES[type]) return;
-    khtnQuestionType = type;
-    renderKhtnBank();
-  };
-
-  /* ---------- 8. CHỌN PHÂN MÔN LỊCH SỬ / ĐỊA LÍ ---------- */
-
-  function renderSocialBank(type) {
-    const content = document.getElementById("socialContent");
-    if (!content) return;
-
-    const bank = getBank(socialSubject);
-    if (!bank) return;
-
-    const renderers = {
-      mcq: renderMCQ,
-      tf: renderTrueFalse,
-      short: renderShortAnswer,
-      essay: renderEssay
-    };
-
-    const mappedType = {
-      mcq: "mcq",
-      tf: "trueFalse",
-      short: "shortAnswer",
-      essay: "essay"
-    }[type];
-
-    const count = getTypeData(bank, mappedType).length;
-
-    content.innerHTML = `
-      <div class="glass rounded-3xl p-5 mb-5">
-        <h2 class="font-extrabold text-xl text-slate-800">
-          Ngân hàng đề Lịch sử & Địa lí 9
-        </h2>
-
-        <div class="grid grid-cols-2 gap-2 mt-4">
-          <button
-            onclick="selectSocialSubject('history9')"
-            class="rounded-xl p-3 text-sm font-bold ${
-              socialSubject === "history9"
-                ? "bg-violet-500 text-white"
-                : "bg-white text-slate-600"
-            }">
-            📜 Lịch sử 9
-          </button>
-
-          <button
-            onclick="selectSocialSubject('geography9')"
-            class="rounded-xl p-3 text-sm font-bold ${
-              socialSubject === "geography9"
-                ? "bg-violet-500 text-white"
-                : "bg-white text-slate-600"
-            }">
-            🌏 Địa lí 9
-          </button>
-        </div>
-
-        <p class="text-sm text-slate-500 mt-3">
-          Đang xem: <b>${SUBJECT_NAMES[socialSubject]}</b>
-        </p>
-      </div>
-
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="font-extrabold text-slate-800">
-          ${QUESTION_TYPES[mappedType]}
-        </h3>
-        <span class="text-xs text-slate-400">
-          ${count} mục dữ liệu
-        </span>
-      </div>
-
-      <div class="space-y-4">
-        ${renderers[type](socialSubject)}
-      </div>
-    `;
-  }
-
-  window.selectSocialSubject = function (subject) {
-    if (!["history9", "geography9"].includes(subject)) return;
-
-    socialSubject = subject;
-    renderSocialBank(currentSocialTab);
-  };
-
-  /* ---------- 9. KẾT NỐI VỚI CÁC TAB CŨ ---------- */
-
-  switchTab = function (tab) {
-    const validTabs = ["theory", "quiz", "strategy"];
-    if (!validTabs.includes(tab)) return;
-
-    currentKhtnTab = tab;
-
-    validTabs.forEach(function (key) {
-      const button = document.getElementById("tab-btn-" + key);
-      const section = document.getElementById("tab-" + key);
-
-      if (button) {
-        button.classList.toggle("tab-pill-active", key === tab);
-      }
-
-      if (section) {
-        section.classList.toggle("hidden", key !== tab);
-      }
-    });
-
-    if (tab === "quiz") {
-      renderKhtnBank();
-    }
-
-    refreshIcons();
-  };
-
-  window.switchTab = switchTab;
-
-  switchSocialTab = function (tab) {
-    if (!["mcq", "tf", "short", "essay"].includes(tab)) return;
-
-    currentSocialTab = tab;
-
-    document.querySelectorAll(".social-tab").forEach(function (button) {
-      button.classList.toggle(
-        "social-tab-active",
-        button.dataset.socialTab === tab
-      );
-    });
-
-    renderSocialBank(tab);
-  };
-
-  window.switchSocialTab = switchSocialTab;
-
-  /* ---------- 10. CẬP NHẬT KHU VỰC KHTN ---------- */
-
-  renderLegacyNotice = function () {
-    const formulaGrid = document.getElementById("formulaGrid");
-    const quizList = document.getElementById("quizList");
-    const checklist = document.getElementById("checklistContainer");
-
-    if (formulaGrid) {
-      formulaGrid.innerHTML = `
-        <div class="glass rounded-3xl p-6 md:col-span-3">
-          <h3 class="font-extrabold text-lg text-slate-800">
-            Công thức & Lý thuyết KHTN 9
-          </h3>
-          <p class="text-sm text-slate-500 mt-2 leading-7">
-            Khu vực này đang chờ bổ sung tài liệu lý thuyết và công thức gốc.
-          </p>
-        </div>
-      `;
-    }
-
-    if (quizList) renderKhtnBank();
-    if (checklist) renderChecklist();
-  };
-
-  /* ---------- 11. CẬP NHẬT KHU VỰC XÃ HỘI ---------- */
-
-  console.log("Study Studio: Question Bank Integration ready.");
-
-})();
-
-
-/* =====================================================
-   STUDY STUDIO
-   QUESTION BANK — PART 1
-   Ngân hàng câu hỏi lớp 4 và lớp 9
-===================================================== */
-
-const STUDY_QUESTION_BANK = {
-
-  /* =========================
-     KHỐI 4
-  ========================= */
-
-  "Toán 4": [
-    {
-      question: "Tính: 3 245 + 2 178 = ?",
-      options: ["5 313", "5 423", "5 523", "5 413"],
-      answer: 1,
-      explanation: "3 245 + 2 178 = 5 423."
-    },
-    {
-      question: "Tính: 8 000 − 3 465 = ?",
-      options: ["4 535", "4 635", "5 535", "4 545"],
-      answer: 0,
-      explanation: "8 000 − 3 465 = 4 535."
-    },
-    {
-      question: "Một hình chữ nhật có chiều dài 12 cm, chiều rộng 5 cm. Chu vi là:",
-      options: ["17 cm", "34 cm", "60 cm", "24 cm"],
-      answer: 1,
-      explanation: "(12 + 5) × 2 = 34 cm."
-    },
-    {
-      question: "3 tấn bằng bao nhiêu ki-lô-gam?",
-      options: ["300 kg", "3 000 kg", "30 000 kg", "3 000 g"],
-      answer: 1,
-      explanation: "1 tấn = 1 000 kg. Vậy 3 tấn = 3 000 kg."
-    },
-    {
-      question: "Phân số nào bằng 1/2?",
-      options: ["2/3", "3/6", "2/5", "4/6"],
-      answer: 1,
-      explanation: "3/6 rút gọn bằng 1/2."
-    }
-  ],
-
-  "Tiếng Việt 4": [
-    {
-      question: "Từ nào sau đây là danh từ?",
-      options: ["Chạy", "Xinh đẹp", "Học sinh", "Nhanh"],
-      answer: 2,
-      explanation: "Học sinh là từ chỉ người, thuộc nhóm danh từ."
-    },
-    {
-      question: "Chủ ngữ trong câu 'Những chú chim hót líu lo trên cành' là:",
-      options: ["Hót líu lo", "Những chú chim", "Trên cành", "Líu lo"],
-      answer: 1,
-      explanation: "Chủ ngữ trả lời câu hỏi Ai? — Những chú chim."
-    },
-    {
-      question: "Từ nào là từ láy?",
-      options: ["Long lanh", "Nhà cửa", "Sách vở", "Bàn ghế"],
-      answer: 0,
-      explanation: "Long lanh là từ láy."
-    },
-    {
-      question: "Dấu câu thích hợp ở cuối câu hỏi là:",
-      options: [".", "!", "?", ","],
-      answer: 2,
-      explanation: "Câu hỏi thường kết thúc bằng dấu chấm hỏi."
-    },
-    {
-      question: "Từ trái nghĩa với 'dũng cảm' là:",
-      options: ["Gan dạ", "Nhút nhát", "Mạnh mẽ", "Kiên cường"],
-      answer: 1,
-      explanation: "Nhút nhát trái nghĩa với dũng cảm."
-    }
-  ],
-
-  "Tiếng Anh 4": [
-    {
-      question: "Choose the correct word: I ___ a student.",
-      options: ["am", "is", "are", "be"],
-      answer: 0,
-      explanation: "With the subject I, we use am."
-    },
-    {
-      question: "What is the plural of 'child'?",
-      options: ["childs", "childes", "children", "childrens"],
-      answer: 2,
-      explanation: "The irregular plural of child is children."
-    },
-    {
-      question: "She ___ to school every day.",
-      options: ["go", "goes", "going", "went"],
-      answer: 1,
-      explanation: "With she in the present simple, use goes."
-    },
-    {
-      question: "Which one is a fruit?",
-      options: ["Carrot", "Potato", "Apple", "Onion"],
-      answer: 2,
-      explanation: "Apple means quả táo."
-    },
-    {
-      question: "There ___ two books on the table.",
-      options: ["is", "am", "are", "be"],
-      answer: 2,
-      explanation: "Two books is plural, so we use are."
-    }
-  ],
-
-  "Khoa học 4": [
-    {
-      question: "Cơ quan nào giúp cơ thể hô hấp?",
-      options: ["Tim", "Phổi", "Dạ dày", "Thận"],
-      answer: 1,
-      explanation: "Phổi là cơ quan chính thực hiện trao đổi khí."
-    },
-    {
-      question: "Nước có thể tồn tại ở những thể nào?",
-      options: [
-        "Rắn và lỏng",
-        "Lỏng và khí",
-        "Rắn, lỏng và khí",
-        "Chỉ thể lỏng"
-      ],
-      answer: 2,
-      explanation: "Nước tồn tại ở thể rắn, lỏng và khí."
-    },
-    {
-      question: "Thực vật cần yếu tố nào để quang hợp?",
-      options: ["Ánh sáng", "Âm thanh", "Bóng tối", "Khói"],
-      answer: 0,
-      explanation: "Ánh sáng là điều kiện cần cho quang hợp."
-    },
-    {
-      question: "Nguồn năng lượng chủ yếu của Trái Đất là:",
-      options: ["Mặt Trăng", "Mặt Trời", "Than đá", "Dầu mỏ"],
-      answer: 1,
-      explanation: "Mặt Trời cung cấp phần lớn năng lượng cho Trái Đất."
-    },
-    {
-      question: "Việc làm nào giúp bảo vệ nguồn nước?",
-      options: [
-        "Đổ rác xuống sông",
-        "Xả dầu xuống cống",
-        "Thu gom rác đúng nơi",
-        "Lãng phí nước"
-      ],
-      answer: 2,
-      explanation: "Thu gom rác đúng nơi giúp hạn chế ô nhiễm nguồn nước."
-    }
-  ],
-
-  "Lịch sử và Địa lí 4": [
-    {
-      question: "Nhà nước Văn Lang gắn với thời đại các vua nào?",
-      options: ["Ngô", "Hùng", "Lý", "Trần"],
-      answer: 1,
-      explanation: "Nhà nước Văn Lang do các vua Hùng đứng đầu."
-    },
-    {
-      question: "Thành Cổ Loa gắn với nhân vật lịch sử nào?",
-      options: ["An Dương Vương", "Lê Lợi", "Quang Trung", "Trần Hưng Đạo"],
-      answer: 0,
-      explanation: "An Dương Vương xây dựng thành Cổ Loa."
-    },
-    {
-      question: "Đồng bằng sông Hồng nằm chủ yếu ở miền nào?",
-      options: ["Bắc Bộ", "Nam Bộ", "Tây Nguyên", "Nam Trung Bộ"],
-      answer: 0,
-      explanation: "Đồng bằng sông Hồng thuộc khu vực Bắc Bộ."
-    },
-    {
-      question: "Hoạt động kinh tế phổ biến ở đồng bằng là:",
-      options: [
-        "Trồng lúa nước",
-        "Khai thác băng",
-        "Trồng cây trên núi cao",
-        "Chăn nuôi tuần lộc"
-      ],
-      answer: 0,
-      explanation: "Địa hình bằng phẳng và đất phù sa thuận lợi cho trồng lúa."
-    },
-    {
-      question: "Hoàng Sa và Trường Sa là hai quần đảo thuộc chủ quyền của:",
-      options: ["Việt Nam", "Lào", "Campuchia", "Thái Lan"],
-      answer: 0,
-      explanation: "Hoàng Sa và Trường Sa thuộc chủ quyền Việt Nam."
-    }
-  ],
-
-  /* =========================
-     KHỐI 9
-  ========================= */
-
-  "KHTN 9": [
-    {
-      question: "Đơn vị của công suất là:",
-      options: ["Jun (J)", "Oát (W)", "Niutơn (N)", "Mét (m)"],
-      answer: 1,
-      explanation: "Công suất có đơn vị là oát (W)."
-    },
-    {
-      question: "Công thức tính động năng là:",
-      options: [
-        "Wđ = mv²",
-        "Wđ = 1/2 mv²",
-        "Wt = mgh",
-        "P = A/t"
-      ],
-      answer: 1,
-      explanation: "Động năng được tính bằng Wđ = 1/2 mv²."
-    },
-    {
-      question: "Kim loại nào không phản ứng với dung dịch HCl loãng?",
-      options: ["Mg", "Zn", "Fe", "Cu"],
-      answer: 3,
-      explanation: "Cu đứng sau H trong dãy hoạt động hóa học nên không phản ứng với HCl loãng."
-    },
-    {
-      question: "Trong lăng kính, ánh sáng màu nào bị lệch ít nhất?",
-      options: ["Tím", "Lam", "Đỏ", "Chàm"],
-      answer: 2,
-      explanation: "Ánh sáng đỏ bị lệch ít nhất, ánh sáng tím bị lệch nhiều nhất."
-    },
-    {
-      question: "Hai điện trở 40Ω và 60Ω mắc nối tiếp. Điện trở tương đương là:",
-      options: ["20Ω", "24Ω", "100Ω", "2/3Ω"],
-      answer: 2,
-      explanation: "R = R1 + R2 = 40 + 60 = 100Ω."
-    },
-    {
-      question: "Phương trình phản ứng của sắt với HCl là:",
-      options: [
-        "Fe + 2HCl → FeCl₂ + H₂",
-        "Fe + HCl → FeCl₃",
-        "2Fe + 3HCl → Fe₂Cl₃",
-        "Fe + H₂O → FeO + H₂"
-      ],
-      answer: 0,
-      explanation: "Sắt tác dụng với HCl tạo muối FeCl₂ và khí H₂."
-    },
-    {
-      question: "Công thức tính chiết suất của môi trường khi ánh sáng truyền từ không khí vào môi trường là:",
-      options: [
-        "n = sin r / sin i",
-        "n = sin i / sin r",
-        "n = i + r",
-        "n = i × r"
-      ],
-      answer: 1,
-      explanation: "Theo định luật khúc xạ: n = sin i / sin r."
-    }
-  ],
-
-  "Lịch sử 9": [
-    {
-      question: "Trật tự thế giới hai cực sau Chiến tranh thế giới thứ hai được gọi là:",
-      options: [
-        "Trật tự Véc-xai",
-        "Trật tự hai cực I-an-ta",
-        "Trật tự đơn cực",
-        "Trật tự Viên"
-      ],
-      answer: 1,
-      explanation: "Hội nghị I-an-ta góp phần hình thành trật tự thế giới hai cực."
-    },
-    {
-      question: "Ai là người đầu tiên bay vào vũ trụ?",
-      options: ["Neil Armstrong", "Yuri Gagarin", "John Glenn", "Phạm Tuân"],
-      answer: 1,
-      explanation: "Yuri Gagarin thực hiện chuyến bay vào vũ trụ năm 1961."
-    },
-    {
-      question: "Chiến tranh lạnh chủ yếu là sự đối đầu giữa:",
-      options: ["Mĩ và Liên Xô", "Anh và Pháp", "Đức và Italia", "Trung Quốc và Nhật Bản"],
-      answer: 0,
-      explanation: "Mĩ và Liên Xô là hai siêu cường đứng đầu hai phe."
-    },
-    {
-      question: "Liên minh châu Âu (EU) chính thức được thành lập năm:",
-      options: ["1945", "1957", "1993", "2001"],
-      answer: 2,
-      explanation: "EU chính thức được thành lập năm 1993."
-    },
-    {
-      question: "Một nguyên nhân dẫn đến sự tan rã của Liên Xô là:",
-      options: [
-        "Cải cách mắc nhiều sai lầm",
-        "Không có tài nguyên",
-        "Không có công nghiệp",
-        "Không tham gia quốc tế"
-      ],
-      answer: 0,
-      explanation: "Đường lối cải tổ mắc nhiều sai lầm làm khủng hoảng thêm trầm trọng."
-    },
-    {
-      question: "Thắng lợi của Cách mạng tháng Tám năm 1945 đã:",
-      options: [
-        "Thành lập nước Việt Nam Dân chủ Cộng hòa",
-        "Kết thúc Chiến tranh thế giới thứ nhất",
-        "Thành lập ASEAN",
-        "Mở đầu công cuộc Đổi mới"
-      ],
-      answer: 0,
-      explanation: "Thắng lợi của Cách mạng tháng Tám dẫn đến sự ra đời của nước Việt Nam Dân chủ Cộng hòa."
-    }
-  ],
-
-  "Địa lí 9": [
-    {
-      question: "Trung du và miền núi Bắc Bộ có thế mạnh nổi bật về:",
-      options: [
-        "Khai thác khoáng sản và thủy điện",
-        "Trồng lúa quy mô lớn nhất nước",
-        "Nuôi trồng thủy sản nước mặn",
-        "Du lịch biển đảo"
-      ],
-      answer: 0,
-      explanation: "Vùng có tài nguyên khoáng sản và tiềm năng thủy điện lớn."
-    },
-    {
-      question: "Loại hình vận tải đảm nhận phần lớn khối lượng hàng hóa ở nước ta là:",
-      options: ["Đường bộ", "Đường hàng không", "Đường ống", "Đường sắt"],
-      answer: 0,
-      explanation: "Đường bộ đảm nhận phần lớn khối lượng vận tải hàng hóa."
-    },
-    {
-      question: "Công nghiệp chế biến lương thực, thực phẩm thường phân bố gần:",
-      options: [
-        "Nguồn nguyên liệu và thị trường",
-        "Vùng băng tuyết",
-        "Nơi dân cư thưa thớt",
-        "Các mỏ kim loại"
-      ],
-      answer: 0,
-      explanation: "Ngành thường đặt gần vùng nguyên liệu và thị trường tiêu thụ."
-    },
-    {
-      question: "Nguồn năng lượng tái tạo là:",
-      options: ["Than đá", "Dầu mỏ", "Điện gió", "Khí tự nhiên"],
-      answer: 2,
-      explanation: "Gió là nguồn năng lượng tái tạo."
-    },
-    {
-      question: "Việt Nam hiện có bao nhiêu dân tộc?",
-      options: ["52", "53", "54", "55"],
-      answer: 2,
-      explanation: "Việt Nam có 54 dân tộc cùng sinh sống."
-    },
-    {
-      question: "Nhà máy thủy điện Sơn La được xây dựng trên sông:",
-      options: ["Sông Hồng", "Sông Đà", "Sông Mã", "Sông Cả"],
-      answer: 1,
-      explanation: "Thủy điện Sơn La được xây dựng trên sông Đà."
-    }
-  ]
-
-};
-
-// Kiểm tra dữ liệu khi tải trang
-console.log("Study Studio: Question Bank loaded.", STUDY_QUESTION_BANK);
+window.closeResetModal = closeResetModal;
+window.confirmReset = confirmReset;

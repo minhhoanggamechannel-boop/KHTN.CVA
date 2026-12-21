@@ -1688,8 +1688,7 @@ function openBank() {
 window.openBank = openBank;
 window.answerTF = answerTF;
 
-console.log("KHTN 9 display fix loaded successfully.");
-
+console.log('KHTN 9 display fix loaded successfully');
 
 /* =========================================================
    STUDY STUDIO — QUESTION BANK DISPLAY FIX

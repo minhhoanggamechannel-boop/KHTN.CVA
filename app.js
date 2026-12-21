@@ -1095,3 +1095,452 @@ window.getBankAnswer = function(subject, type, questionIndex) {
 };
 
 console.log("Study Studio: Đã nạp dữ liệu ngân hàng đề!");
+
+/* =====================================================
+   STUDY STUDIO — QUESTION BANK INTEGRATION
+   Dán đoạn này vào CUỐI app.js
+===================================================== */
+
+(function () {
+  "use strict";
+
+  /* ---------- 1. CẤU HÌNH ---------- */
+
+  let socialSubject = "history9";
+  let khtnQuestionType = "mcq";
+
+  const QUESTION_TYPES = {
+    mcq: "Trắc nghiệm",
+    trueFalse: "Đúng / Sai",
+    shortAnswer: "Trả lời ngắn",
+    essay: "Tự luận"
+  };
+
+  const SUBJECT_NAMES = {
+    khtn9: "Khoa học tự nhiên 9",
+    history9: "Lịch sử 9",
+    geography9: "Địa lí 9"
+  };
+
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, function (char) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[char];
+    });
+  }
+
+  function getBank(subject) {
+    return window.QUESTION_BANK?.[subject] || null;
+  }
+
+  function getTypeData(bank, type) {
+    if (!bank) return [];
+
+    if (type === "trueFalse") return bank.trueFalse || [];
+    if (type === "shortAnswer") return bank.shortAnswer || [];
+    if (type === "essay") return bank.essay || [];
+
+    return bank.mcq || [];
+  }
+
+  /* ---------- 2. TẠO THẺ CÂU HỎI ---------- */
+
+  function createCard(title, content, answer, explanation = "") {
+    return `
+      <article class="glass rounded-3xl p-5 sm:p-6 border border-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h3 class="font-extrabold text-slate-800">${title}</h3>
+          <span class="text-xs font-bold text-violet-500 bg-violet-50 px-3 py-1.5 rounded-full">
+            Đáp án tham khảo
+          </span>
+        </div>
+
+        <div class="text-sm text-slate-600 leading-7">
+          ${content}
+        </div>
+
+        <div class="mt-4 rounded-2xl bg-violet-50 border border-violet-100 p-4">
+          <div class="text-xs font-extrabold text-violet-600 mb-2">
+            ĐÁP ÁN
+          </div>
+          <div class="font-bold text-slate-800">${answer}</div>
+          ${
+            explanation
+              ? `<p class="text-sm text-slate-600 mt-2 leading-7">${explanation}</p>`
+              : ""
+          }
+        </div>
+      </article>
+    `;
+  }
+
+  function missingQuestionNotice() {
+    return `
+      <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 mt-3">
+        <p class="text-sm font-bold text-amber-800">
+          Chưa có nội dung đề bài
+        </p>
+        <p class="text-xs text-amber-700 mt-1 leading-6">
+          Hiện dữ liệu mới có đáp án. Cần bổ sung đề bài gốc để luyện tập và chấm điểm chính xác.
+        </p>
+      </div>
+    `;
+  }
+
+  /* ---------- 3. HIỂN THỊ TRẮC NGHIỆM ---------- */
+
+  function renderMCQ(subject) {
+    const bank = getBank(subject);
+    const answers = bank?.mcq || [];
+
+    if (!answers.length) {
+      return `<p class="text-sm text-slate-500">Chưa có dữ liệu trắc nghiệm.</p>`;
+    }
+
+    return answers.map(function (answer, index) {
+      const answerText = answer === "?"
+        ? "Chưa xác định được đáp án"
+        : "Đáp án đúng: " + answer;
+
+      return createCard(
+        "Câu " + (index + 1),
+        missingQuestionNotice(),
+        answerText
+      );
+    }).join("");
+  }
+
+  /* ---------- 4. HIỂN THỊ ĐÚNG / SAI ---------- */
+
+  function renderTrueFalse(subject) {
+    const bank = getBank(subject);
+    const questions = bank?.trueFalse || [];
+
+    if (!questions.length) {
+      return `<p class="text-sm text-slate-500">Chưa có dữ liệu đúng / sai.</p>`;
+    }
+
+    return questions.map(function (answers, index) {
+      const answerHTML = answers.map(function (value, i) {
+        const label = ["a", "b", "c", "d"][i];
+
+        return `
+          <div class="flex items-center justify-between bg-white/80 rounded-xl p-3 mt-2">
+            <span class="font-bold text-slate-600">Ý ${label.toUpperCase()}</span>
+            <span class="font-extrabold ${value === "Đ" ? "text-emerald-600" : "text-rose-500"}">
+              ${value === "Đ" ? "ĐÚNG" : "SAI"}
+            </span>
+          </div>
+        `;
+      }).join("");
+
+      return createCard(
+        "Câu " + (index + 1),
+        missingQuestionNotice(),
+        answerHTML
+      );
+    }).join("");
+  }
+
+  /* ---------- 5. HIỂN THỊ TRẢ LỜI NGẮN ---------- */
+
+  function renderShortAnswer(subject) {
+    const bank = getBank(subject);
+    const questions = bank?.shortAnswer || [];
+
+    if (!questions.length) {
+      return `<p class="text-sm text-slate-500">Chưa có dữ liệu trả lời ngắn.</p>`;
+    }
+
+    return questions.map(function (item, index) {
+      return createCard(
+        "Câu " + (index + 1),
+        missingQuestionNotice(),
+        escapeHTML(item.answer || "Chưa có đáp án"),
+        escapeHTML(item.explanation || "")
+      );
+    }).join("");
+  }
+
+  /* ---------- 6. HIỂN THỊ TỰ LUẬN ---------- */
+
+  function renderEssay(subject) {
+    const bank = getBank(subject);
+    const questions = bank?.essay || [];
+
+    if (!questions.length) {
+      return `<p class="text-sm text-slate-500">Chưa có dữ liệu tự luận.</p>`;
+    }
+
+    return questions.map(function (item, index) {
+      let answersHTML = "";
+
+      if (Array.isArray(item.answers)) {
+        answersHTML = item.answers.map(function (answer, i) {
+          return `
+            <div class="mt-3 p-3 rounded-xl bg-white/80">
+              <p class="text-xs font-bold text-violet-600 mb-1">
+                Ý ${i + 1}
+              </p>
+              <p class="text-sm text-slate-700 leading-7">
+                ${escapeHTML(answer)}
+              </p>
+            </div>
+          `;
+        }).join("");
+      } else {
+        answersHTML = `
+          <p class="text-sm text-slate-700 leading-7">
+            ${escapeHTML(item.answer || "Chưa có bài giải.")}
+          </p>
+        `;
+      }
+
+      return `
+        <article class="glass rounded-3xl p-5 sm:p-6 border border-white shadow-sm">
+          <div class="text-xs font-bold text-violet-500 mb-2">
+            BÀI TỰ LUẬN ${index + 1}
+          </div>
+          <h3 class="font-extrabold text-lg text-slate-800 mb-4">
+            ${escapeHTML(item.title || "Bài tập")}
+          </h3>
+          ${missingQuestionNotice()}
+          <div class="mt-4 rounded-2xl bg-violet-50 border border-violet-100 p-4">
+            <p class="text-xs font-extrabold text-violet-600 mb-3">
+              BÀI GIẢI THAM KHẢO
+            </p>
+            ${answersHTML}
+          </div>
+        </article>
+      `;
+    }).join("");
+  }
+
+  /* ---------- 7. CHỌN DẠNG BÀI KHTN ---------- */
+
+  function renderKhtnBank() {
+    const container = document.getElementById("quizList");
+    if (!container) return;
+
+    const bank = getBank("khtn9");
+    if (!bank) return;
+
+    const renderers = {
+      mcq: renderMCQ,
+      trueFalse: renderTrueFalse,
+      shortAnswer: renderShortAnswer,
+      essay: renderEssay
+    };
+
+    const count = getTypeData(bank, khtnQuestionType).length;
+
+    container.innerHTML = `
+      <div class="glass rounded-3xl p-5 mb-5">
+        <h2 class="font-extrabold text-xl text-slate-800">
+          Ngân hàng đề KHTN 9
+        </h2>
+        <p class="text-sm text-slate-500 mt-2">
+          Chọn dạng bài để xem dữ liệu và đáp án tham khảo.
+        </p>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5">
+          ${Object.entries(QUESTION_TYPES).map(function ([key, label]) {
+            return `
+              <button
+                type="button"
+                onclick="selectKhtnQuestionType('${key}')"
+                class="rounded-xl px-3 py-3 text-xs sm:text-sm font-bold ${
+                  khtnQuestionType === key
+                    ? "bg-violet-500 text-white"
+                    : "bg-white text-slate-600"
+                }">
+                ${label}
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h3 class="font-extrabold text-slate-800">
+          ${QUESTION_TYPES[khtnQuestionType]}
+        </h3>
+        <span class="text-xs text-slate-400">
+          ${count} mục dữ liệu
+        </span>
+      </div>
+
+      <div class="space-y-4">
+        ${renderers[khtnQuestionType]("khtn9")}
+      </div>
+    `;
+  }
+
+  window.selectKhtnQuestionType = function (type) {
+    if (!QUESTION_TYPES[type]) return;
+    khtnQuestionType = type;
+    renderKhtnBank();
+  };
+
+  /* ---------- 8. CHỌN PHÂN MÔN LỊCH SỬ / ĐỊA LÍ ---------- */
+
+  function renderSocialBank(type) {
+    const content = document.getElementById("socialContent");
+    if (!content) return;
+
+    const bank = getBank(socialSubject);
+    if (!bank) return;
+
+    const renderers = {
+      mcq: renderMCQ,
+      tf: renderTrueFalse,
+      short: renderShortAnswer,
+      essay: renderEssay
+    };
+
+    const mappedType = {
+      mcq: "mcq",
+      tf: "trueFalse",
+      short: "shortAnswer",
+      essay: "essay"
+    }[type];
+
+    const count = getTypeData(bank, mappedType).length;
+
+    content.innerHTML = `
+      <div class="glass rounded-3xl p-5 mb-5">
+        <h2 class="font-extrabold text-xl text-slate-800">
+          Ngân hàng đề Lịch sử & Địa lí 9
+        </h2>
+
+        <div class="grid grid-cols-2 gap-2 mt-4">
+          <button
+            onclick="selectSocialSubject('history9')"
+            class="rounded-xl p-3 text-sm font-bold ${
+              socialSubject === "history9"
+                ? "bg-violet-500 text-white"
+                : "bg-white text-slate-600"
+            }">
+            📜 Lịch sử 9
+          </button>
+
+          <button
+            onclick="selectSocialSubject('geography9')"
+            class="rounded-xl p-3 text-sm font-bold ${
+              socialSubject === "geography9"
+                ? "bg-violet-500 text-white"
+                : "bg-white text-slate-600"
+            }">
+            🌏 Địa lí 9
+          </button>
+        </div>
+
+        <p class="text-sm text-slate-500 mt-3">
+          Đang xem: <b>${SUBJECT_NAMES[socialSubject]}</b>
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-extrabold text-slate-800">
+          ${QUESTION_TYPES[mappedType]}
+        </h3>
+        <span class="text-xs text-slate-400">
+          ${count} mục dữ liệu
+        </span>
+      </div>
+
+      <div class="space-y-4">
+        ${renderers[type](socialSubject)}
+      </div>
+    `;
+  }
+
+  window.selectSocialSubject = function (subject) {
+    if (!["history9", "geography9"].includes(subject)) return;
+
+    socialSubject = subject;
+    renderSocialBank(currentSocialTab);
+  };
+
+  /* ---------- 9. KẾT NỐI VỚI CÁC TAB CŨ ---------- */
+
+  switchTab = function (tab) {
+    const validTabs = ["theory", "quiz", "strategy"];
+    if (!validTabs.includes(tab)) return;
+
+    currentKhtnTab = tab;
+
+    validTabs.forEach(function (key) {
+      const button = document.getElementById("tab-btn-" + key);
+      const section = document.getElementById("tab-" + key);
+
+      if (button) {
+        button.classList.toggle("tab-pill-active", key === tab);
+      }
+
+      if (section) {
+        section.classList.toggle("hidden", key !== tab);
+      }
+    });
+
+    if (tab === "quiz") {
+      renderKhtnBank();
+    }
+
+    refreshIcons();
+  };
+
+  window.switchTab = switchTab;
+
+  switchSocialTab = function (tab) {
+    if (!["mcq", "tf", "short", "essay"].includes(tab)) return;
+
+    currentSocialTab = tab;
+
+    document.querySelectorAll(".social-tab").forEach(function (button) {
+      button.classList.toggle(
+        "social-tab-active",
+        button.dataset.socialTab === tab
+      );
+    });
+
+    renderSocialBank(tab);
+  };
+
+  window.switchSocialTab = switchSocialTab;
+
+  /* ---------- 10. CẬP NHẬT KHU VỰC KHTN ---------- */
+
+  renderLegacyNotice = function () {
+    const formulaGrid = document.getElementById("formulaGrid");
+    const quizList = document.getElementById("quizList");
+    const checklist = document.getElementById("checklistContainer");
+
+    if (formulaGrid) {
+      formulaGrid.innerHTML = `
+        <div class="glass rounded-3xl p-6 md:col-span-3">
+          <h3 class="font-extrabold text-lg text-slate-800">
+            Công thức & Lý thuyết KHTN 9
+          </h3>
+          <p class="text-sm text-slate-500 mt-2 leading-7">
+            Khu vực này đang chờ bổ sung tài liệu lý thuyết và công thức gốc.
+          </p>
+        </div>
+      `;
+    }
+
+    if (quizList) renderKhtnBank();
+    if (checklist) renderChecklist();
+  };
+
+  /* ---------- 11. CẬP NHẬT KHU VỰC XÃ HỘI ---------- */
+
+  console.log("Study Studio: Question Bank Integration ready.");
+
+})();
+

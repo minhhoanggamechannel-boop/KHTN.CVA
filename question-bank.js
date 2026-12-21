@@ -416,3 +416,296 @@ window.QUESTION_BANK = {
 window.getQuestionBank = function(subject) {
   return window.QUESTION_BANK[subject] || null;
 };
+
+/* =========================================================
+   STUDY STUDIO — BỔ SUNG NỘI DUNG ĐỀ
+   Giữ nguyên câu hỏi và đáp án đã có.
+========================================================= */
+
+(function () {
+  const B = window.QUESTION_BANK;
+  if (!B) return;
+
+  // LỊCH SỬ 9 — ĐÚNG / SAI
+  B.history9.trueFalse = [
+    {
+      q: 19,
+      statements: [
+        "Chiến tranh lạnh là cuộc chiến tranh quân sự trực tiếp, quy mô lớn giữa Mỹ và Liên Xô.",
+        "Kế hoạch Mác-san nhằm hỗ trợ phục hồi kinh tế cho các nước Đông Âu xã hội chủ nghĩa.",
+        "Sự ra đời của NATO (1949) và Hiệp ước Vác-sa-va (1955) góp phần định hình cục diện hai cực, hai phe.",
+        "Sự kết thúc Chiến tranh lạnh mở ra bối cảnh mới cho quan hệ quốc tế sau nhiều thập kỉ căng thẳng."
+      ],
+      answers: ["S", "S", "Đ", "Đ"]
+    },
+    {
+      q: 20,
+      statements: [
+        "Từ năm 1946–1950, Liên Xô thực hiện khôi phục kinh tế, hàn gắn vết thương chiến tranh.",
+        "Liên Xô trở thành nước đầu tiên thực hiện chính sách kinh tế thị trường toàn diện.",
+        "Đến những năm 60, Liên Xô trở thành cường quốc công nghiệp thứ hai thế giới, sau Mỹ.",
+        "Liên Xô là nước đầu tiên trên thế giới phóng thành công vệ tinh nhân tạo vào năm 1949."
+      ],
+      answers: ["Đ", "S", "Đ", "S"]
+    },
+    {
+      q: 21,
+      statements: [
+        "Yếu tố quyết định thắng lợi của các nước Đông Âu trong công cuộc xây dựng chủ nghĩa xã hội là sự nỗ lực của nhân dân và sự giúp đỡ của Liên Xô.",
+        "Trong giai đoạn 1945–1970, Đông Âu đã xây dựng nền công nghiệp quân sự và đạt được nhiều thành tựu to lớn.",
+        "Thắng lợi trong công cuộc xây dựng chủ nghĩa xã hội đã giúp các nước Đông Âu từng bước trở thành các quốc gia công – nông nghiệp mới.",
+        "Những thành tựu giai đoạn 1945–1970 đã đưa Đông Âu trở thành một trong ba trung tâm kinh tế lớn của thế giới."
+      ],
+      answers: ["Đ", "S", "Đ", "S"]
+    },
+    {
+      q: 22,
+      statements: [
+        "Chính quyền Mỹ tạo điều kiện cho các đảng phái tự do hoạt động, khuyến khích sự phát triển của Đảng Cộng sản Mỹ.",
+        "Chiến lược toàn cầu là trọng tâm trong chính sách đối ngoại của Mỹ sau Chiến tranh thế giới thứ hai.",
+        "Sau Chiến tranh thế giới thứ hai, nền kinh tế Mỹ vươn lên đứng đầu thế giới tư bản chủ nghĩa.",
+        "Nền công nghiệp Mỹ tập trung phát triển lĩnh vực công nghiệp quân sự và sản xuất hàng tiêu dùng."
+      ],
+      answers: ["S", "Đ", "Đ", "S"]
+    }
+  ];
+
+  // ĐỊA LÍ 9 — ĐÚNG / SAI
+  B.geography9.trueFalse = [
+    {
+      q: 19,
+      statements: [
+        "Một số mỏ khoáng sản có trữ lượng đáng kể như than đá, dầu mỏ, khí tự nhiên là nguồn lực để quy hoạch và phát triển công nghiệp.",
+        "Sinh vật là nguồn nguyên liệu dồi dào để phát triển ngành công nghiệp khai thác.",
+        "Vị trí gần cảng biển, đường giao thông huyết mạch, đô thị lớn có lợi thế phát triển công nghiệp.",
+        "Mạng lưới sông ngòi dày đặc tạo điều kiện phát triển ngành công nghiệp sản xuất nước khoáng, nước tinh khiết."
+      ],
+      answers: ["Đ", "S", "Đ", "Đ"]
+    },
+    {
+      q: 20,
+      statements: [
+        "Tỉ lệ đóng góp vào giá trị sản xuất ngành công nghiệp và sản lượng khai thác của ngành công nghiệp khai khoáng có xu hướng tăng.",
+        "Nhờ áp dụng nhiều công nghệ mới trong sản xuất nên chất lượng, hiệu quả của ngành công nghiệp khai khoáng được nâng cao.",
+        "Cơ cấu sản lượng điện thay đổi theo hướng tăng tỉ trọng thủy điện và các loại điện tái tạo khác.",
+        "Sản phẩm của ngành công nghiệp dệt, sản xuất trang phục và giày dép là mặt hàng xuất khẩu chủ lực."
+      ],
+      answers: ["S", "Đ", "S", "Đ"]
+    },
+    {
+      q: 21,
+      statements: [
+        "Chất lượng nguồn lao động tăng lên có ảnh hưởng quyết định đến sự phát triển của ngành dịch vụ.",
+        "Khí hậu nhiệt đới tạo nên tính mùa cho hoạt động dịch vụ.",
+        "Đô thị có hạ tầng hiện đại trở thành trung tâm đổi mới sáng tạo ngành dịch vụ.",
+        "Các hiệp định thương mại giúp nước ta mở rộng thị trường và hội nhập quốc tế."
+      ],
+      answers: ["S", "S", "Đ", "Đ"]
+    },
+    {
+      q: 22,
+      statements: [
+        "Đường sông ở nước ta phát triển mạnh nhất ở khu vực miền Trung.",
+        "Giao thông đường biển ở nước ta chỉ phát triển các tuyến quốc tế.",
+        "Đường hàng không ở nước ta phát triển ngày càng hiện đại.",
+        "Đường sắt ở nước ta ngày càng thu hẹp các tuyến đường."
+      ],
+      answers: ["S", "S", "Đ", "S"]
+    }
+  ];
+
+  // KHTN 9 — ĐÚNG / SAI
+  B.khtn9.trueFalse = [
+    {
+      q: 1,
+      statements: [
+        "Thấu kính hội tụ luôn tạo ảnh ảo, cùng chiều với vật.",
+        "Thấu kính hội tụ có thể tạo ảnh thật ngược chiều hoặc ảnh ảo cùng chiều tùy vị trí vật.",
+        "Thấu kính phân kì có thể tạo ảnh thật ngược chiều của vật đặt trước kính.",
+        "Thấu kính phân kì luôn tạo ảnh ảo, nhỏ hơn vật và cùng chiều với vật."
+      ],
+      answers: ["S", "Đ", "S", "Đ"]
+    },
+    {
+      q: 2,
+      statements: [
+        "Với mọi vị trí của vật trước thấu kính phân kì, ảnh thu được đều là ảnh ảo.",
+        "Ảnh qua thấu kính phân kì luôn lớn hơn vật.",
+        "Ảnh qua thấu kính phân kì luôn cùng chiều với vật.",
+        "Không thể hứng ảnh qua thấu kính phân kì trên màn chắn."
+      ],
+      answers: ["Đ", "S", "Đ", "Đ"]
+    },
+    {
+      q: 3,
+      statements: [
+        "Tia tới song song trục chính qua thấu kính phân kì có đường kéo dài đi qua tiêu điểm.",
+        "Tia sáng đi qua quang tâm của thấu kính truyền thẳng.",
+        "Tia tới song song trục chính của thấu kính hội tụ sẽ khúc xạ qua tiêu điểm.",
+        "Tia sáng qua thấu kính phân kì luôn hội tụ tại một điểm."
+      ],
+      answers: ["Đ", "Đ", "Đ", "S"]
+    },
+    {
+      q: 4,
+      statements: [
+        "Tia sáng đi qua quang tâm của thấu kính hội tụ truyền thẳng.",
+        "Thí nghiệm với thấu kính hội tụ giúp quan sát các tia sáng song song hội tụ tại tiêu điểm.",
+        "Ảnh thật không thể hứng được trên màn chắn mà phải quan sát bằng mắt.",
+        "Không thể đo tiêu cự của thấu kính hội tụ bằng dụng cụ thực hành."
+      ],
+      answers: ["Đ", "Đ", "S", "S"]
+    },
+    {
+      q: 5,
+      statements: [
+        "Quang tâm là điểm mà tia sáng truyền qua không bị đổi hướng.",
+        "Thấu kính phân kì có thể tạo ảnh thật ngược chiều.",
+        "Tiêu điểm của thấu kính hội tụ là nơi hội tụ của các tia tới song song trục chính.",
+        "Thấu kính phân kì luôn tạo ảnh thật lớn hơn vật."
+      ],
+      answers: ["Đ", "S", "Đ", "S"]
+    },
+    {
+      q: 6,
+      statements: [
+        "Có thể tạo dòng điện xoay chiều bằng cách làm từ thông qua cuộn dây tăng giảm luân phiên.",
+        "Quay nam châm trước cuộn dây dẫn kín có thể tạo ra dòng điện xoay chiều.",
+        "Quay cuộn dây trong từ trường có thể tạo ra dòng điện xoay chiều.",
+        "Nối hai đầu cuộn dây với pin là nguyên tắc tạo ra dòng điện xoay chiều."
+      ],
+      answers: ["Đ", "Đ", "Đ", "S"]
+    },
+    {
+      q: 7,
+      statements: [
+        "Nếu từ thông qua tiết diện cuộn dây không đổi thì không xuất hiện dòng điện cảm ứng.",
+        "Khi từ thông qua cuộn dây biến thiên thì có thể xuất hiện dòng điện cảm ứng.",
+        "Dòng điện cảm ứng chỉ xuất hiện khi nam châm chạm trực tiếp vào cuộn dây.",
+        "Không cần có sự biến thiên từ thông vẫn xuất hiện dòng điện cảm ứng."
+      ],
+      answers: ["Đ", "Đ", "S", "S"]
+    },
+    {
+      q: 8,
+      statements: [
+        "Chỉ cần đường sức từ xuyên qua tiết diện cuộn dây là chắc chắn xuất hiện dòng điện cảm ứng.",
+        "Dòng điện cảm ứng xuất hiện khi đưa nam châm lại gần hoặc ra xa cuộn dây.",
+        "Máy phát điện xoay chiều hoạt động dựa trên hiện tượng cảm ứng điện từ.",
+        "Dòng điện xoay chiều có tác dụng hóa học và được dùng để mạ điện."
+      ],
+      answers: ["S", "Đ", "Đ", "S"]
+    },
+    {
+      q: 9,
+      statements: [
+        "Năng lượng hóa thạch có nguồn gốc từ than đá, dầu mỏ và khí tự nhiên.",
+        "Năng lượng hóa thạch là nguồn năng lượng tái tạo vô hạn.",
+        "Nhiên liệu hóa thạch có khả năng cung cấp năng lượng lớn.",
+        "Việc sử dụng nhiên liệu hóa thạch có thể gây ô nhiễm môi trường."
+      ],
+      answers: ["Đ", "S", "Đ", "Đ"]
+    },
+    {
+      q: 10,
+      statements: [
+        "Đốt than có thể thải khí CO₂ và bụi vào môi trường.",
+        "Sử dụng nhiều nhiên liệu hóa thạch góp phần làm tăng hiệu ứng nhà kính.",
+        "Nhiên liệu hóa thạch không gây bất cứ tác động nào đến môi trường.",
+        "Nguồn nhiên liệu hóa thạch có thể bị cạn kiệt."
+      ],
+      answers: ["Đ", "Đ", "S", "Đ"]
+    },
+    {
+      q: 11,
+      statements: [
+        "Nguồn năng lượng chủ yếu cung cấp cho Trái Đất là Mặt Trời.",
+        "Gió hình thành do sự nóng lên không đồng đều của bề mặt Trái Đất bởi Mặt Trời.",
+        "Năng lượng dòng chảy sông liên quan đến vòng tuần hoàn của nước.",
+        "Chu trình năng lượng trên Trái Đất không liên quan đến Mặt Trời."
+      ],
+      answers: ["Đ", "Đ", "Đ", "S"]
+    },
+    {
+      q: 12,
+      statements: [
+        "Năng lượng tái tạo có thể được bổ sung trong tự nhiên.",
+        "Một nhược điểm thường gặp của năng lượng tái tạo là chi phí đầu tư ban đầu cao.",
+        "Năng lượng tái tạo góp phần giảm phụ thuộc vào nhiên liệu hóa thạch và giảm phát thải khí nhà kính.",
+        "Năng lượng mặt trời và năng lượng gió luôn ổn định 24/7, không phụ thuộc thời tiết hay thời gian."
+      ],
+      answers: ["Đ", "Đ", "Đ", "S"]
+    }
+  ];
+
+  // LỊCH SỬ 9 — TRẢ LỜI NGẮN
+  B.history9.shortAnswer = [
+    { q: 23, question: "Ai là Tổng thống Mỹ đưa ra Học thuyết Truman năm 1947?", answer: "Tổng thống Mỹ Harry S. Truman." },
+    { q: 24, question: "Nêu sự kiện tiêu biểu đánh dấu bước tiến của Liên Xô trong lĩnh vực chinh phục vũ trụ.", answer: "Liên Xô phóng tàu vũ trụ có người lái Vostok 1 đưa Yuri Gagarin bay vòng quanh Trái Đất." },
+    { q: 25, question: "Nêu khái quát nguyên nhân dẫn đến sự tan rã của Liên Xô năm 1991.", answer: "Cải tổ không hiệu quả, thiếu nhất quán, khiến Liên Xô rơi vào khủng hoảng sâu sắc và tan rã năm 1991." },
+    { q: 26, question: "Liên Xô tiến hành khôi phục kinh tế sau Chiến tranh thế giới thứ hai trong giai đoạn nào?", answer: "Giai đoạn 1945–1950." },
+    { q: 27, question: "Hiệp ước nào đặt nền móng thành lập Liên minh châu Âu (EU)?", answer: "Hiệp ước Maastricht năm 1991, có hiệu lực năm 1993, thành lập Liên minh châu Âu (EU)." },
+    { q: 28, question: "Phong trào đấu tranh ở Mỹ La-tinh sau năm 1945 chủ yếu nhằm mục tiêu gì?", answer: "Cách mạng dân tộc dân chủ, chống chế độ độc tài thân Mỹ." }
+  ];
+
+  // ĐỊA LÍ 9 — TRẢ LỜI NGẮN
+  B.geography9.shortAnswer = [
+    {
+      q: 23,
+      question: "Dựa vào bảng số liệu cơ cấu khối lượng hàng hóa vận chuyển năm 2021, tính tỉ trọng vận tải đường sắt trong tổng khối lượng vận chuyển.",
+      context: "Đường sắt: 5 660,0 nghìn tấn. Tổng số: 1 621 598,9 nghìn tấn.",
+      answer: "(5 660,0 / 1 621 598,9) × 100 ≈ 0,35%.",
+      answerValue: 0.35
+    },
+    {
+      q: 24,
+      question: "Tính tỉ trọng vận tải đường bộ trong tổng khối lượng hàng hóa vận chuyển năm 2021.",
+      context: "Đường bộ: 1 303 327,9 nghìn tấn. Tổng số: 1 621 598,9 nghìn tấn.",
+      answer: "(1 303 327,9 / 1 621 598,9) × 100 ≈ 80,37%.",
+      answerValue: 80.37
+    },
+    {
+      q: 25,
+      question: "Tính tỉ trọng vận tải hàng không trong tổng khối lượng hàng hóa vận chuyển năm 2021.",
+      context: "Hàng không: 283,9 nghìn tấn. Tổng số: 1 621 598,9 nghìn tấn.",
+      answer: "(283,9 / 1 621 598,9) × 100 ≈ 0,02%.",
+      answerValue: 0.02
+    },
+    {
+      q: 26,
+      question: "Tính tốc độ tăng trưởng doanh thu bưu chính năm 2021 so với năm 2010.",
+      context: "Doanh thu bưu chính năm 2010: 6,0; năm 2021: 26,8 nghìn tỉ đồng.",
+      answer: "[(26,8 − 6,0) / 6,0] × 100 ≈ 346,7%.",
+      answerValue: 346.7
+    },
+    {
+      q: 27,
+      question: "Tính tốc độ tăng trưởng doanh thu viễn thông năm 2021 so với năm 2010.",
+      context: "Doanh thu viễn thông năm 2010: 177,8; năm 2021: 316,4 nghìn tỉ đồng.",
+      answer: "[(316,4 − 177,8) / 177,8] × 100 ≈ 78,0%.",
+      answerValue: 78
+    },
+    {
+      q: 28,
+      question: "Năm 2021, doanh thu viễn thông gấp bao nhiêu lần doanh thu bưu chính?",
+      context: "Viễn thông: 316,4; bưu chính: 26,8 nghìn tỉ đồng.",
+      answer: "316,4 / 26,8 ≈ 11,8 lần.",
+      answerValue: 11.8
+    }
+  ];
+
+  // KHTN 9 — TRẢ LỜI NGẮN
+  B.khtn9.shortAnswer = [
+    { q: 1, question: "Một vật có khối lượng 2 kg chuyển động với vận tốc 5 m/s. Tính động năng của vật.", answer: "25 J. Wđ = ½ × 2 × 5² = 25 J.", answerValue: 25 },
+    { q: 2, question: "Một quả bóng khối lượng 0,5 kg chuyển động với vận tốc 8 m/s. Tính động năng của quả bóng.", answer: "16 J. Wđ = ½ × 0,5 × 8² = 16 J.", answerValue: 16 },
+    { q: 3, question: "Một vật khối lượng 3 kg ở độ cao 5 m so với mặt đất. Lấy g = 10 N/kg. Tính thế năng trọng trường.", answer: "150 J. Wt = 10 × 3 × 5 = 150 J.", answerValue: 150 },
+    { q: 4, question: "Một quả dừa khối lượng 2 kg ở độ cao 4 m. Lấy g = 10 N/kg. Tính thế năng trọng trường.", answer: "80 J. Wt = 10 × 2 × 4 = 80 J.", answerValue: 80 },
+    { q: 5, question: "Một vật khối lượng 2 kg ở độ cao 4 m, chuyển động với vận tốc 6 m/s. Tính cơ năng của vật. Lấy g = 10 N/kg.", answer: "116 J. W = ½ × 2 × 6² + 10 × 2 × 4 = 116 J.", answerValue: 116 },
+    { q: 6, question: "Một công nhân dùng ròng rọc động nâng một thùng vữa khối lượng 15 kg lên cao 5 m. Tính công thực hiện. Lấy g = 10 N/kg.", answer: "750 J. A = 10 × 15 × 5 = 750 J.", answerValue: 750 },
+    { q: 7, question: "Một cần cẩu nâng vật có khối lượng 1 tấn lên cao 6 m trong 12 giây. Tính công suất. Lấy g = 10 N/kg.", answer: "5 000 W. P = 10 000 × 6 / 12 = 5 000 W.", answerValue: 5000 },
+    { q: 8, question: "Một công nhân kéo bao xi măng có trọng lượng 500 N lên cao đều 3 m trong 0,5 phút. Tính công suất.", answer: "50 W. P = 500 × 3 / 30 = 50 W.", answerValue: 50 },
+    { q: 9, question: "Tia sáng truyền từ không khí vào thủy tinh với góc tới 45° và góc khúc xạ 28°. Tính chiết suất của thủy tinh đối với không khí.", answer: "1,5. n = sin 45° / sin 28° ≈ 1,5.", answerValue: 1.5 },
+    { q: 10, question: "Cho các kim loại Zn, Ag, Mg, Fe, Al, Na, Cu. Có bao nhiêu kim loại phản ứng với dung dịch HCl loãng?", answer: "5 kim loại: Zn, Mg, Fe, Al, Na.", answerValue: 5 },
+    { q: 11, question: "Cho các kim loại Au, Fe, Zn, Cu, Mg, Ag, Al. Có bao nhiêu kim loại không phản ứng với dung dịch CuSO₄ ở nhiệt độ thường?", answer: "3 kim loại: Au, Cu, Ag.", answerValue: 3 }
+  ];
+})();

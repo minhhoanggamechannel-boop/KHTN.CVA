@@ -1356,3 +1356,283 @@ if (document.readyState === 'loading') {
 } else {
   initializeStudyStudio();
 }
+
+/* =========================================================
+   STUDY STUDIO — QUESTION BANK DISPLAY FIX
+   Đặt ở cuối app.js để cập nhật cách hiển thị câu hỏi.
+========================================================= */
+
+// ĐỌC ĐÁP ÁN ĐÚNG / SAI CẢ KIỂU CŨ VÀ KIỂU MỚI
+function getTFAnswers(item) {
+  return Array.isArray(item) ? item : (item.answers || []);
+}
+
+function renderTF(subject) {
+  const questions = getBank(subject)?.trueFalse || [];
+
+  if (!questions.length) {
+    return '<p class="text-sm text-slate-500">Chưa có dữ liệu đúng / sai.</p>';
+  }
+
+  return questions.map((item, index) => {
+    const id = `${subject}_tf_${index}`;
+    const answers = getTFAnswers(item);
+    const statements = item.statements || [];
+    const saved = studyState.answered[id] || {};
+    const values = saved.values || [];
+
+    const rows = answers.map((answer, partIndex) => {
+      const letter = String.fromCharCode(65 + partIndex);
+      const userValue = values[partIndex];
+      const statement = statements[partIndex] || `Ý ${letter}`;
+
+      const buttonHTML = value => {
+        const selected = userValue === value;
+        const correct = value === answer;
+
+        let cls = 'bg-white border-slate-200 text-slate-600';
+
+        if (selected && correct) {
+          cls = 'bg-emerald-100 border-emerald-400 text-emerald-700';
+        } else if (selected && !correct) {
+          cls = 'bg-rose-100 border-rose-400 text-rose-700';
+        } else if (saved.finished && correct) {
+          cls = 'bg-emerald-50 border-emerald-300 text-emerald-700';
+        }
+
+        return `
+          <button type="button"
+            ${userValue !== undefined ? 'disabled' : ''}
+            onclick="answerTF('${id}','${subject}',${index},${partIndex},'${value}')"
+            class="px-4 py-2 rounded-xl text-xs font-bold border ${cls}
+              disabled:cursor-not-allowed">
+            ${value === 'Đ' ? 'Đúng' : 'Sai'}
+          </button>
+        `;
+      };
+
+      return `
+        <div class="rounded-2xl border border-violet-100 bg-white/80 p-4 mt-3">
+          <p class="text-sm text-slate-700 leading-7">
+            <b class="text-violet-600 mr-1">${letter}.</b>
+            ${escapeHTML(statement)}
+          </p>
+          <div class="flex gap-2 mt-3">
+            ${buttonHTML('Đ')}
+            ${buttonHTML('S')}
+          </div>
+          ${saved.finished ? `
+            <p class="text-xs mt-2 font-semibold text-slate-500">
+              Đáp án: ${answer === 'Đ' ? 'Đúng' : 'Sai'}
+            </p>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+
+    const status = saved.finished
+      ? `<p class="mt-4 text-sm font-bold ${saved.correct ? 'text-emerald-600' : 'text-rose-600'}">
+          ${saved.correct ? '✓ Chính xác! Em đã hoàn thành câu này.' : 'Em đã hoàn thành. Hãy xem lại những ý chưa chính xác nhé.'}
+        </p>`
+      : `<p class="mt-3 text-xs text-slate-500">Chọn Đúng hoặc Sai cho từng nhận định.</p>`;
+
+    return questionCard(
+      `Câu ${item.q || index + 1}`,
+      `<div class="space-y-2">${rows}</div>${status}`,
+      index,
+      subject,
+      'tf'
+    );
+  }).join('');
+}
+
+// XỬ LÝ TRẢ LỜI ĐÚNG / SAI
+function answerTF(id, subject, questionIndex, partIndex, value) {
+  const item = getBank(subject)?.trueFalse?.[questionIndex];
+  if (!item) return;
+
+  const answers = getTFAnswers(item);
+  let saved = studyState.answered[id] || {
+    values: [],
+    correct: false,
+    finished: false,
+    type: 'tf'
+  };
+
+  if (saved.values[partIndex] !== undefined || saved.finished) return;
+
+  saved.values[partIndex] = value;
+
+  const completedCount = saved.values.filter(v => v !== undefined).length;
+
+  if (completedCount === answers.length) {
+    saved.finished = true;
+    saved.correct = saved.values.every((v, i) => v === answers[i]);
+
+    if (saved.correct) {
+      studyState.coins += 2;
+      studyState.streak++;
+      if (!studyState.completed.includes(id)) {
+        studyState.completed.push(id);
+      }
+      showToast('Hoàn thành chính xác! +2 xu 🎉');
+    } else {
+      studyState.streak = 0;
+      showToast('Có ý chưa chính xác. Em xem lại đáp án nhé.');
+    }
+  }
+
+  studyState.answered[id] = saved;
+  saveState();
+  updateDashboard();
+  renderCurrentQuestionBank();
+}
+
+// HIỂN THỊ CÂU TRẢ LỜI NGẮN
+function renderShort(subject) {
+  const questions = getBank(subject)?.shortAnswer || [];
+
+  if (!questions.length) {
+    return '<p class="text-sm text-slate-500">Chưa có câu trả lời ngắn.</p>';
+  }
+
+  return questions.map((item, index) => {
+    const id = `${subject}_short_${index}`;
+    const saved = studyState.answered[id] || {};
+    const prompt = item.question || item.prompt || item.title || 'Chưa có nội dung câu hỏi.';
+
+    return questionCard(
+      `Câu ${item.q || index + 1}`,
+      `
+        <p class="font-semibold text-slate-800 leading-7">
+          ${escapeHTML(prompt)}
+        </p>
+
+        ${item.context ? `
+          <div class="mt-3 rounded-2xl bg-sky-50 border border-sky-100 p-4">
+            <p class="text-xs font-bold text-sky-700 mb-1">DỮ LIỆU</p>
+            <p class="text-sm text-slate-700 leading-7">${escapeHTML(item.context)}</p>
+          </div>
+        ` : ''}
+
+        <div class="mt-4">
+          <input
+            id="short_input_${id}"
+            type="text"
+            value="${escapeHTML(saved.response || '')}"
+            placeholder="Nhập câu trả lời của em..."
+            ${saved.checked ? 'disabled' : ''}
+            class="w-full p-3 rounded-xl border border-violet-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-violet-300"
+          />
+
+          <button
+            type="button"
+            ${saved.checked ? 'disabled' : ''}
+            onclick="checkShortAnswer('${id}','${subject}',${index})"
+            class="mt-3 px-4 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-600 text-white text-sm font-bold disabled:opacity-50">
+            Kiểm tra câu trả lời
+          </button>
+
+          <button
+            type="button"
+            onclick="toggleShortAnswer('${id}')"
+            class="mt-3 ml-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold">
+            ${saved.revealed ? 'Ẩn đáp án' : 'Xem đáp án'}
+          </button>
+        </div>
+
+        ${saved.checked ? `
+          <div class="mt-4 rounded-2xl ${saved.correct === true ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'} border p-4">
+            <p class="text-sm font-bold ${saved.correct === true ? 'text-emerald-700' : 'text-amber-700'}">
+              ${saved.correct === true ? '✓ Chính xác!' : saved.correct === false ? 'Chưa chính xác, em hãy xem đáp án tham khảo.' : 'Đã lưu câu trả lời của em.'}
+            </p>
+          </div>
+        ` : ''}
+
+        ${saved.revealed ? `
+          <div class="mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
+            <p class="text-xs font-extrabold text-emerald-700 mb-2">ĐÁP ÁN THAM KHẢO</p>
+            <p class="text-sm text-slate-800 leading-7">${escapeHTML(item.answer || 'Chưa có đáp án.')}</p>
+            ${item.explanation ? `
+              <p class="text-xs text-slate-600 mt-2 leading-6">${escapeHTML(item.explanation)}</p>
+            ` : ''}
+          </div>
+        ` : ''}
+      `,
+      index,
+      subject,
+      'short'
+    );
+  }).join('');
+}
+
+// KIỂM TRA CÂU TRẢ LỜI NGẮN
+function checkShortAnswer(id, subject, index) {
+  const item = getBank(subject)?.shortAnswer?.[index];
+  const input = document.getElementById(`short_input_${id}`);
+  if (!item || !input) return;
+
+  const response = input.value.trim();
+
+  if (!response) {
+    showToast('Em hãy nhập câu trả lời trước nhé.');
+    return;
+  }
+
+  const saved = studyState.answered[id] || {};
+  if (saved.checked) return;
+
+  let correct = null;
+
+  // Chỉ tự động chấm câu có đáp án số rõ ràng.
+  if (typeof item.answerValue === 'number') {
+    const normalized = response
+      .replace(/,/g, '.')
+      .replace(/\s/g, '')
+      .replace(/[^\d.-]/g, '');
+
+    const number = Number(normalized);
+
+    correct = Number.isFinite(number) &&
+      Math.abs(number - item.answerValue) < 0.011;
+  }
+
+  saved.response = response;
+  saved.checked = true;
+  saved.correct = correct;
+  saved.revealed = true;
+  saved.type = 'short';
+
+  if (correct === true) {
+    studyState.coins += 2;
+    studyState.streak++;
+    if (!studyState.completed.includes(id)) {
+      studyState.completed.push(id);
+    }
+    showToast('Chính xác! +2 xu 🎉');
+  } else if (correct === false) {
+    studyState.streak = 0;
+    showToast('Chưa đúng. Em xem lại đáp án tham khảo nhé.');
+  } else {
+    showToast('Đã lưu bài làm. Em đối chiếu với đáp án tham khảo nhé.');
+  }
+
+  studyState.answered[id] = saved;
+  saveState();
+  updateDashboard();
+  renderCurrentQuestionBank();
+}
+
+// HIỆN / ẨN ĐÁP ÁN
+function toggleShortAnswer(id) {
+  const saved = studyState.answered[id] || {};
+  saved.revealed = !saved.revealed;
+  studyState.answered[id] = saved;
+  saveState();
+  renderCurrentQuestionBank();
+}
+
+// CẬP NHẬT CÁC HÀM GỌI TỪ HTML
+window.answerTF = answerTF;
+window.checkShortAnswer = checkShortAnswer;
+window.toggleShortAnswer = toggleShortAnswer;

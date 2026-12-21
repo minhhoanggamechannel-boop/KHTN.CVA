@@ -1357,6 +1357,340 @@ if (document.readyState === 'loading') {
   initializeStudyStudio();
 }
 
+/* =====================================================
+   STUDY STUDIO - KHTN 9 DISPLAY FIX
+   Khôi phục nội dung Đúng/Sai, Trả lời ngắn
+   và nút mở ngân hàng đề.
+===================================================== */
+
+/* 1. NỘI DUNG 12 CÂU ĐÚNG / SAI KHTN 9 */
+
+const KHTN_TF_STATEMENTS = [
+  [
+    "Thấu kính hội tụ luôn tạo ảnh ảo, cùng chiều với vật.",
+    "Thấu kính hội tụ có thể tạo ảnh thật ngược chiều hoặc ảnh ảo cùng chiều tùy vị trí vật.",
+    "Thấu kính phân kì có thể tạo ảnh thật ngược chiều của vật đặt trước nó.",
+    "Thấu kính phân kì luôn tạo ảnh ảo, nhỏ hơn vật và cùng chiều với vật."
+  ],
+  [
+    "Vật đặt trước thấu kính phân kì luôn cho ảnh ảo.",
+    "Ảnh qua thấu kính phân kì luôn lớn hơn vật.",
+    "Ảnh qua thấu kính phân kì luôn cùng chiều với vật.",
+    "Không thể hứng ảnh qua thấu kính phân kì trên màn chắn."
+  ],
+  [
+    "Tia tới song song trục chính qua thấu kính phân kì có đường kéo dài đi qua tiêu điểm.",
+    "Tia sáng đi qua quang tâm của thấu kính truyền thẳng.",
+    "Tia tới song song trục chính qua thấu kính hội tụ cho tia ló đi qua tiêu điểm.",
+    "Tia sáng qua thấu kính phân kì luôn hội tụ tại một điểm."
+  ],
+  [
+    "Tia sáng đi qua quang tâm thấu kính hội tụ truyền thẳng.",
+    "Thí nghiệm với thấu kính hội tụ giúp quan sát các tia sáng song song hội tụ tại tiêu điểm.",
+    "Ảnh thật không thể hứng được trên màn chắn mà chỉ quan sát trực tiếp bằng mắt.",
+    "Không thể đo tiêu cự thấu kính hội tụ bằng dụng cụ thực hành."
+  ],
+  [
+    "Quang tâm là điểm mà tia sáng đi qua truyền thẳng, không đổi hướng.",
+    "Thấu kính phân kì có thể tạo ảnh thật ngược chiều.",
+    "Tiêu điểm của thấu kính hội tụ là nơi hội tụ các tia tới song song trục chính.",
+    "Thấu kính phân kì luôn tạo ảnh thật lớn hơn vật."
+  ],
+  [
+    "Nguyên tắc tạo dòng điện xoay chiều là làm cho từ thông qua cuộn dây biến thiên.",
+    "Có thể tạo dòng điện xoay chiều bằng cách quay nam châm trước cuộn dây dẫn kín.",
+    "Có thể tạo dòng điện xoay chiều bằng cách quay cuộn dây trong từ trường.",
+    "Nối pin vào cuộn dây là cách tạo ra dòng điện xoay chiều."
+  ],
+  [
+    "Nếu từ thông qua tiết diện cuộn dây không đổi thì không xuất hiện dòng điện cảm ứng.",
+    "Khi từ thông qua cuộn dây biến thiên thì có thể xuất hiện dòng điện cảm ứng.",
+    "Dòng điện cảm ứng chỉ xuất hiện khi nam châm chạm trực tiếp vào cuộn dây.",
+    "Không cần có sự biến thiên từ thông vẫn xuất hiện dòng điện cảm ứng."
+  ],
+  [
+    "Điều kiện xuất hiện dòng điện cảm ứng chỉ là có đường sức từ xuyên qua tiết diện cuộn dây.",
+    "Dòng điện cảm ứng xuất hiện khi đưa nam châm lại gần hoặc ra xa cuộn dây.",
+    "Máy phát điện xoay chiều hoạt động dựa trên hiện tượng cảm ứng điện từ.",
+    "Dòng điện xoay chiều có tác dụng hóa học và được dùng để mạ điện."
+  ],
+  [
+    "Năng lượng hóa thạch có nguồn gốc từ than đá, dầu mỏ và khí tự nhiên.",
+    "Năng lượng hóa thạch là nguồn năng lượng tái tạo vô hạn.",
+    "Nhiên liệu hóa thạch có năng lượng lớn và tương đối thuận tiện khai thác.",
+    "Sử dụng nhiên liệu hóa thạch có thể gây ô nhiễm môi trường."
+  ],
+  [
+    "Đốt than có thể thải khí CO₂ và bụi vào môi trường.",
+    "Sử dụng nhiều nhiên liệu hóa thạch góp phần làm tăng hiệu ứng nhà kính.",
+    "Khai thác và sử dụng nhiên liệu hóa thạch không gây ảnh hưởng đến môi trường.",
+    "Nguồn nhiên liệu hóa thạch có thể bị cạn kiệt."
+  ],
+  [
+    "Mặt Trời là nguồn năng lượng chủ yếu của Trái Đất.",
+    "Gió hình thành do sự nóng lên không đồng đều của bề mặt Trái Đất bởi Mặt Trời.",
+    "Năng lượng dòng chảy của sông có liên quan đến vòng tuần hoàn nước.",
+    "Chu trình năng lượng trên Trái Đất không liên quan đến Mặt Trời."
+  ],
+  [
+    "Năng lượng tái tạo có thể được bổ sung liên tục từ tự nhiên.",
+    "Một nhược điểm thường gặp của năng lượng tái tạo là chi phí đầu tư ban đầu cao.",
+    "Năng lượng tái tạo góp phần giảm phụ thuộc vào nhiên liệu hóa thạch và giảm phát thải khí nhà kính.",
+    "Điện mặt trời và điện gió luôn ổn định 24/7 bất kể thời tiết và thời gian."
+  ]
+];
+
+
+/* 2. NỘI DUNG 11 CÂU TRẢ LỜI NGẮN KHTN 9 */
+
+const KHTN_SHORT_QUESTIONS = [
+  "Một vật có khối lượng 2 kg chuyển động với vận tốc 5 m/s. Tính động năng của vật.",
+  "Một quả bóng có khối lượng 0,5 kg chuyển động với vận tốc 8 m/s. Tính động năng của quả bóng.",
+  "Một vật có khối lượng 3 kg ở độ cao 5 m so với mặt đất. Tính thế năng trọng trường của vật. Lấy g = 10 N/kg.",
+  "Một quả dừa có khối lượng 2 kg nằm ở độ cao 4 m. Tính thế năng trọng trường. Lấy g = 10 N/kg.",
+  "Một vật có khối lượng 2 kg ở độ cao 4 m và chuyển động với vận tốc 6 m/s. Tính cơ năng của vật. Lấy g = 10 N/kg.",
+  "Một công nhân dùng ròng rọc động nâng một xô vữa khối lượng 15 kg lên cao 5 m. Tính công thực hiện. Lấy g = 10 N/kg.",
+  "Một cần cẩu nâng vật có khối lượng 1 tấn lên cao 6 m trong 12 giây. Tính công suất của cần cẩu. Lấy g = 10 N/kg.",
+  "Một công nhân kéo bao xi măng có trọng lượng 500 N lên cao 3 m trong 0,5 phút với tốc độ đều. Tính công suất.",
+  "Ánh sáng truyền từ không khí vào thủy tinh có góc tới 45° và góc khúc xạ 28°. Tính chiết suất của thủy tinh.",
+  "Cho các kim loại Zn, Ag, Mg, Fe, Al, Na, Cu. Có bao nhiêu kim loại phản ứng với dung dịch HCl loãng?",
+  "Cho các kim loại Au, Fe, Zn, Cu, Mg, Ag, Al. Có bao nhiêu kim loại không phản ứng với dung dịch CuSO₄ ở nhiệt độ thường?"
+];
+
+
+/* 3. GIỮ LẠI HÀM CŨ CHO CÁC MÔN KHÁC */
+
+const originalRenderTF = renderTF;
+const originalRenderShort = renderShort;
+
+
+/* 4. HIỂN THỊ ĐÚNG / SAI */
+
+renderTF = function(subject) {
+  if (subject !== "khtn9") {
+    return originalRenderTF(subject);
+  }
+
+  const questions = getBank("khtn9")?.trueFalse || [];
+
+  if (!questions.length) {
+    return '<p class="text-slate-500">Chưa có dữ liệu Đúng / Sai.</p>';
+  }
+
+  return questions.map((answers, index) => {
+    const id = `khtn9_tf_${index}`;
+    const saved = studyState.answered[id] || {};
+    const statements = KHTN_TF_STATEMENTS[index] || [];
+
+    const rows = answers.map((answer, partIndex) => {
+      const letter = String.fromCharCode(65 + partIndex);
+      const userValue = saved.values?.[partIndex];
+      const isCorrect = userValue === answer;
+      const isAnswered = userValue !== undefined;
+
+      return `
+        <div class="rounded-2xl bg-white/90 border border-slate-100 p-4 mt-3">
+          <p class="text-sm font-semibold text-slate-700 leading-7">
+            <span class="text-violet-600 font-extrabold mr-1">${letter}.</span>
+            ${escapeHTML(statements[partIndex] || "Chưa có nội dung nhận định.")}
+          </p>
+
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button
+              type="button"
+              ${isAnswered ? "disabled" : ""}
+              onclick="answerTF('${id}','khtn9',${index},${partIndex},'Đ')"
+              class="px-4 py-2 rounded-xl text-xs font-bold border
+                ${userValue === "Đ"
+                  ? (isCorrect
+                    ? "bg-emerald-100 border-emerald-400 text-emerald-700"
+                    : "bg-rose-100 border-rose-400 text-rose-700")
+                  : "bg-white border-slate-200 text-slate-600"}">
+              Đúng
+            </button>
+
+            <button
+              type="button"
+              ${isAnswered ? "disabled" : ""}
+              onclick="answerTF('${id}','khtn9',${index},${partIndex},'S')"
+              class="px-4 py-2 rounded-xl text-xs font-bold border
+                ${userValue === "S"
+                  ? (isCorrect
+                    ? "bg-emerald-100 border-emerald-400 text-emerald-700"
+                    : "bg-rose-100 border-rose-400 text-rose-700")
+                  : "bg-white border-slate-200 text-slate-600"}">
+              Sai
+            </button>
+          </div>
+
+          ${isAnswered ? `
+            <p class="text-xs mt-2 font-semibold ${isCorrect ? "text-emerald-600" : "text-rose-600"}">
+              ${isCorrect ? "✓ Chính xác" : `Đáp án đúng: ${answer === "Đ" ? "Đúng" : "Sai"}`}
+            </p>
+          ` : ""}
+        </div>
+      `;
+    }).join("");
+
+    const completedCount = (saved.values || []).filter(
+      value => value !== undefined
+    ).length;
+
+    const isComplete = completedCount === answers.length;
+
+    return questionCard(
+      `Câu ${index + 1}`,
+      `
+        <div class="rounded-2xl bg-violet-50 p-3 mb-3">
+          <p class="text-xs font-bold text-violet-700">
+            ĐÚNG / SAI · CÂU ${index + 1}
+          </p>
+          <p class="text-xs text-slate-500 mt-1">
+            Chọn Đúng hoặc Sai cho từng nhận định.
+          </p>
+        </div>
+
+        ${rows}
+
+        <p class="mt-3 text-xs font-semibold ${
+          isComplete
+            ? (saved.correct ? "text-emerald-600" : "text-rose-600")
+            : "text-slate-500"
+        }">
+          ${
+            isComplete
+              ? (saved.correct ? "Hoàn thành chính xác tất cả các ý!" : "Đã hoàn thành. Hãy xem lại các đáp án.")
+              : `Đã trả lời ${completedCount}/${answers.length} ý.`
+          }
+        </p>
+      `,
+      index,
+      subject,
+      "tf"
+    );
+  }).join("");
+};
+
+
+/* 5. SỬA CHẤM ĐIỂM ĐÚNG / SAI
+   Cho phép trả lời lần lượt từng ý A, B, C, D.
+*/
+
+answerTF = function(id, subject, questionIndex, partIndex, value) {
+  const answerKey = getBank(subject)?.trueFalse?.[questionIndex] || [];
+
+  if (!answerKey.length) return;
+
+  const saved = studyState.answered[id] || {
+    values: [],
+    correct: false,
+    type: "tf"
+  };
+
+  if (saved.values[partIndex] !== undefined) return;
+
+  saved.values[partIndex] = value;
+
+  const completedCount = saved.values.filter(
+    item => item !== undefined
+  ).length;
+
+  if (completedCount === answerKey.length) {
+    saved.correct = saved.values.every(
+      (item, index) => item === answerKey[index]
+    );
+
+    if (saved.correct) {
+      studyState.coins += 2;
+      studyState.streak++;
+      studyState.completed.push(id);
+      showToast("Chính xác tất cả! +2 xu 🎉");
+    } else {
+      studyState.streak = 0;
+      showToast("Đã hoàn thành. Em hãy xem lại đáp án nhé.");
+    }
+  }
+
+  studyState.answered[id] = saved;
+
+  saveState();
+  updateDashboard();
+  renderCurrentQuestionBank();
+};
+
+
+/* 6. HIỂN THỊ TRẢ LỜI NGẮN */
+
+renderShort = function(subject) {
+  if (subject !== "khtn9") {
+    return originalRenderShort(subject);
+  }
+
+  const questions = getBank("khtn9")?.shortAnswer || [];
+
+  if (!questions.length) {
+    return '<p class="text-slate-500">Chưa có câu trả lời ngắn.</p>';
+  }
+
+  return questions.map((item, index) => {
+    const id = `khtn9_short_${index}`;
+    const saved = studyState.answered[id] || {};
+    const prompt = KHTN_SHORT_QUESTIONS[index] || `Câu ${item.q || index + 1}`;
+
+    return questionCard(
+      `Câu ${item.q || index + 1}`,
+      `
+        <p class="text-sm font-semibold text-slate-800 leading-7">
+          ${escapeHTML(prompt)}
+        </p>
+
+        <button
+          type="button"
+          onclick="toggleShortAnswer('${id}')"
+          class="mt-4 px-4 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-600 text-white text-sm font-bold">
+          ${saved.revealed ? "Ẩn đáp án" : "Xem đáp án"}
+        </button>
+
+        ${saved.revealed ? `
+          <div class="mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
+            <p class="text-xs font-extrabold text-emerald-700 mb-2">
+              ĐÁP ÁN THAM KHẢO
+            </p>
+            <p class="text-sm text-slate-800 leading-7">
+              ${escapeHTML(item.answer || "Chưa có đáp án.")}
+            </p>
+          </div>
+        ` : ""}
+      `,
+      index,
+      subject,
+      "short"
+    );
+  }).join("");
+};
+
+
+/* 7. SỬA NÚT MỞ NGÂN HÀNG ĐỀ */
+
+function openBank() {
+  currentKhtnType = "mcq";
+  switchTab("quiz");
+
+  document.getElementById("quizList")?.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+
+/* 8. ĐƯA HÀM RA WINDOW ĐỂ HTML GỌI ĐƯỢC */
+
+window.openBank = openBank;
+window.answerTF = answerTF;
+
+console.log("KHTN 9 display fix loaded successfully.");
+
+
 /* =========================================================
    STUDY STUDIO — QUESTION BANK DISPLAY FIX
    Đặt ở cuối app.js để cập nhật cách hiển thị câu hỏi.

@@ -1334,7 +1334,7 @@ function initializeStudyStudio() {
   updateTimerDisplay();
 
   showSection('studyHome');
-
+KHTN 9 display fix loaded successfully
   if (!window.QUESTION_BANK) {
     console.error(
       'Không tìm thấy QUESTION_BANK. Hãy kiểm tra thứ tự script trong index.html.'

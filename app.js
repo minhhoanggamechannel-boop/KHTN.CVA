@@ -1,12 +1,12 @@
-```javascript
+
 /* =====================================================
    STUDY STUDIO
-   Main JavaScript
+   Main JavaScript - Stable Version
 ===================================================== */
 
 /* 1. TAILWIND CONFIG */
 if (window.tailwind) {
-  tailwind.config = {
+  window.tailwind.config = {
     theme: {
       extend: {
         fontFamily: {
@@ -63,6 +63,7 @@ let timerRunning = false;
 
 let recognition = null;
 let voiceTranscript = '';
+let toastTimeout = null;
 
 /* =====================================================
    3. SUBJECT DATA
@@ -122,9 +123,11 @@ function loadState() {
     const saved = localStorage.getItem(STORAGE_KEY);
 
     if (saved) {
+      const data = JSON.parse(saved);
+
       studyState = {
         ...studyState,
-        ...JSON.parse(saved)
+        ...data
       };
     }
   } catch (error) {
@@ -148,23 +151,24 @@ function saveState() {
 function updateDashboard() {
   const coins = document.getElementById('coinsDisplay');
   const streak = document.getElementById('streakDisplay');
+  const progressText = document.getElementById('progressText');
+  const progressBar = document.getElementById('progressBar');
 
   if (coins) coins.textContent = studyState.coins;
   if (streak) streak.textContent = studyState.streak;
 
-  const total = 100;
-  const completed = studyState.completed.length;
-
   const percent = Math.min(
     100,
-    Math.round(completed / total * 100)
+    Math.round(studyState.completed.length)
   );
 
-  const text = document.getElementById('progressText');
-  const bar = document.getElementById('progressBar');
+  if (progressText) {
+    progressText.textContent = percent + '%';
+  }
 
-  if (text) text.textContent = percent + '%';
-  if (bar) bar.style.width = percent + '%';
+  if (progressBar) {
+    progressBar.style.width = percent + '%';
+  }
 }
 
 /* =====================================================
@@ -180,7 +184,7 @@ const SCREEN_IDS = [
 ];
 
 function showSection(id) {
-  SCREEN_IDS.forEach(screenId => {
+  SCREEN_IDS.forEach(function(screenId) {
     const element = document.getElementById(screenId);
 
     if (element) {
@@ -229,24 +233,25 @@ function showGrade(grade) {
   const count = document.getElementById('subjectCount');
   const banner = document.getElementById('gradeBanner');
 
-  if (!grid) return;
+  if (!grid) {
+    console.error('Không tìm thấy subjectGrid trong index.html');
+    return;
+  }
 
   if (title) {
     title.textContent = 'LỚP ' + grade;
   }
 
   if (description) {
-    description.textContent =
-      grade === '9'
-        ? 'Chọn KHTN hoặc Lịch sử & Địa lí để bắt đầu ôn tập.'
-        : 'Chọn môn học để xem khu vực ôn tập.';
+    description.textContent = grade === '9'
+      ? 'Chọn KHTN hoặc Lịch sử & Địa lí để bắt đầu ôn tập.'
+      : 'Chọn môn học để xem khu vực ôn tập.';
   }
 
   if (banner) {
-    banner.style.background =
-      grade === '9'
-        ? 'linear-gradient(115deg,#30275f,#5946a2,#318e88)'
-        : 'linear-gradient(115deg,#b45309,#ea580c,#f59e0b)';
+    banner.style.background = grade === '9'
+      ? 'linear-gradient(115deg,#30275f,#5946a2,#318e88)'
+      : 'linear-gradient(115deg,#b45309,#ea580c,#f59e0b)';
   }
 
   const subjects = SUBJECTS[grade] || [];
@@ -255,39 +260,52 @@ function showGrade(grade) {
     count.textContent = subjects.length + ' môn học';
   }
 
-  grid.innerHTML = subjects.map((subject, index) => {
+  let html = '';
+
+  subjects.forEach(function(subject, index) {
     const active = Boolean(subject.active);
 
-    return `
-      <button
-        type="button"
-        onclick="openSubjectByIndex(${index})"
-        class="bento-card bg-white/90 rounded-3xl p-6 text-left shadow-sm">
+    const iconColor = active
+      ? 'bg-violet-100 text-violet-600'
+      : 'bg-slate-100 text-slate-500';
 
-        <div class="w-12 h-12 rounded-2xl
-          ${active ? 'bg-violet-100 text-violet-600' : 'bg-slate-100 text-slate-500'}
-          grid place-items-center">
+    const textColor = active
+      ? 'text-violet-600'
+      : 'text-slate-400';
 
-          <i data-lucide="${subject.icon}" class="w-6 h-6"></i>
-        </div>
+    const actionText = active
+      ? 'Vào học ngay →'
+      : 'Khu vực môn học →';
 
-        <h3 class="font-extrabold text-lg text-slate-800 mt-5">
-          ${subject.name}
-        </h3>
+    html +=
+      '<button type="button" ' +
+      'onclick="openSubjectByIndex(' + index + ')" ' +
+      'class="bento-card bg-white/90 rounded-3xl p-6 text-left shadow-sm">' +
 
-        <p class="text-xs text-slate-500 mt-2 leading-6">
-          ${subject.description}
-        </p>
+        '<div class="w-12 h-12 rounded-2xl ' + iconColor +
+        ' grid place-items-center">' +
 
-        <div class="mt-5 text-xs font-bold
-          ${active ? 'text-violet-600' : 'text-slate-400'}">
+          '<i data-lucide="' + subject.icon +
+          '" class="w-6 h-6"></i>' +
 
-          ${active ? 'Vào học ngay →' : 'Khu vực môn học →'}
+        '</div>' +
 
-        </div>
-      </button>
-    `;
-  }).join('');
+        '<h3 class="font-extrabold text-lg text-slate-800 mt-5">' +
+          subject.name +
+        '</h3>' +
+
+        '<p class="text-xs text-slate-500 mt-2 leading-6">' +
+          subject.description +
+        '</p>' +
+
+        '<div class="mt-5 text-xs font-bold ' + textColor + '">' +
+          actionText +
+        '</div>' +
+
+      '</button>';
+  });
+
+  grid.innerHTML = html;
 
   refreshIcons();
 }
@@ -307,7 +325,9 @@ function openSubject(name, active) {
 
     const nav = document.getElementById('subjectAppNav');
 
-    if (nav) nav.classList.remove('hidden');
+    if (nav) {
+      nav.classList.remove('hidden');
+    }
 
     switchTab('theory');
     renderLegacyNotice();
@@ -326,7 +346,9 @@ function openSubject(name, active) {
 
   const title = document.getElementById('comingTitle');
 
-  if (title) title.textContent = name;
+  if (title) {
+    title.textContent = name;
+  }
 
   showSection('comingSoon');
 }
@@ -342,7 +364,7 @@ function switchTab(tab) {
 
   currentKhtnTab = tab;
 
-  validTabs.forEach(key => {
+  validTabs.forEach(function(key) {
     const button = document.getElementById('tab-btn-' + key);
     const section = document.getElementById('tab-' + key);
 
@@ -370,29 +392,26 @@ function renderLegacyNotice() {
   const checklist = document.getElementById('checklistContainer');
 
   if (formulaGrid && !formulaGrid.children.length) {
-    formulaGrid.innerHTML = `
-      <div class="glass rounded-3xl p-6 md:col-span-3">
-        <h3 class="font-extrabold text-lg text-slate-800">
-          Công thức & Lý thuyết KHTN 9
-        </h3>
-
-        <p class="text-sm text-slate-500 mt-2 leading-7">
-          Khu vực này đã sẵn sàng. Phần công thức và dữ liệu gốc
-          KHTN.CVA cần được chuyển từ phiên bản cũ vào đây.
-        </p>
-      </div>
-    `;
+    formulaGrid.innerHTML =
+      '<div class="glass rounded-3xl p-6 md:col-span-3">' +
+        '<h3 class="font-extrabold text-lg text-slate-800">' +
+          'Công thức & Lý thuyết KHTN 9' +
+        '</h3>' +
+        '<p class="text-sm text-slate-500 mt-2 leading-7">' +
+          'Khu vực này đã sẵn sàng. Phần công thức và dữ liệu ' +
+          'gốc KHTN.CVA cần được chuyển từ phiên bản cũ vào đây.' +
+        '</p>' +
+      '</div>';
   }
 
   if (quizList && !quizList.children.length) {
-    quizList.innerHTML = `
-      <div class="glass rounded-3xl p-6">
-        <h3 class="font-bold text-lg">Ngân hàng câu hỏi KHTN 9</h3>
-        <p class="text-sm text-slate-500 mt-2">
-          Đang chờ tích hợp ngân hàng câu hỏi gốc.
-        </p>
-      </div>
-    `;
+    quizList.innerHTML =
+      '<div class="glass rounded-3xl p-6">' +
+        '<h3 class="font-bold text-lg">Ngân hàng câu hỏi KHTN 9</h3>' +
+        '<p class="text-sm text-slate-500 mt-2">' +
+          'Đang chờ tích hợp ngân hàng câu hỏi gốc.' +
+        '</p>' +
+      '</div>';
   }
 
   if (checklist && !checklist.children.length) {
@@ -407,22 +426,26 @@ function renderLegacyNotice() {
 const SOCIAL_TABS = {
   mcq: {
     title: 'Trắc nghiệm',
-    description: 'Chọn đáp án đúng nhất.'
+    description: 'Chọn đáp án đúng nhất.',
+    letter: 'A'
   },
 
   tf: {
     title: 'Đúng / Sai',
-    description: 'Xác định tính đúng hoặc sai của từng nhận định.'
+    description: 'Xác định tính đúng hoặc sai của từng nhận định.',
+    letter: 'B'
   },
 
   short: {
     title: 'Trả lời ngắn',
-    description: 'Nhập câu trả lời ngắn gọn, chính xác.'
+    description: 'Nhập câu trả lời ngắn gọn, chính xác.',
+    letter: 'C'
   },
 
   essay: {
     title: 'Tự luận',
-    description: 'Trình bày câu trả lời theo các ý chính.'
+    description: 'Trình bày câu trả lời theo các ý chính.',
+    letter: 'D'
   }
 };
 
@@ -431,7 +454,7 @@ function switchSocialTab(tab) {
 
   currentSocialTab = tab;
 
-  document.querySelectorAll('.social-tab').forEach(button => {
+  document.querySelectorAll('.social-tab').forEach(function(button) {
     button.classList.toggle(
       'social-tab-active',
       button.dataset.socialTab === tab
@@ -448,45 +471,46 @@ function renderSocialContent(tab) {
 
   const info = SOCIAL_TABS[tab];
 
-  content.innerHTML = `
-    <div class="social-card">
+  content.innerHTML =
+    '<div class="social-card">' +
 
-      <div class="flex items-center gap-3">
-        <div class="social-number">
-          ${tab === 'mcq' ? 'A' : tab === 'tf' ? 'B' : tab === 'short' ? 'C' : 'D'}
-        </div>
+      '<div class="flex items-center gap-3">' +
 
-        <div>
-          <h2 class="font-extrabold text-lg text-slate-800">
-            ${info.title}
-          </h2>
+        '<div class="social-number">' +
+          info.letter +
+        '</div>' +
 
-          <p class="text-xs text-slate-500 mt-1">
-            Lịch sử & Địa lí 9
-          </p>
-        </div>
-      </div>
+        '<div>' +
+          '<h2 class="font-extrabold text-lg text-slate-800">' +
+            info.title +
+          '</h2>' +
 
-      <p class="text-sm text-slate-600 mt-4 leading-7">
-        ${info.description}
-      </p>
+          '<p class="text-xs text-slate-500 mt-1">' +
+            'Lịch sử & Địa lí 9' +
+          '</p>' +
+        '</div>' +
 
-      <div class="rounded-2xl bg-violet-50 border border-violet-100 p-4 mt-4">
+      '</div>' +
 
-        <p class="text-sm font-bold text-violet-700">
-          Khu vực câu hỏi
-        </p>
+      '<p class="text-sm text-slate-600 mt-4 leading-7">' +
+        info.description +
+      '</p>' +
 
-        <p class="text-xs text-slate-500 mt-2 leading-6">
-          Phần dữ liệu câu hỏi gốc của Lịch sử và Địa lí
-          sẽ được tích hợp vào mục này. Anh chưa đưa câu hỏi
-          chưa có nội dung vào hệ thống để tránh sai kiến thức.
-        </p>
+      '<div class="rounded-2xl bg-violet-50 border border-violet-100 p-4 mt-4">' +
 
-      </div>
+        '<p class="text-sm font-bold text-violet-700">' +
+          'Khu vực câu hỏi' +
+        '</p>' +
 
-    </div>
-  `;
+        '<p class="text-xs text-slate-500 mt-2 leading-6">' +
+          'Phần dữ liệu câu hỏi gốc của Lịch sử và Địa lí ' +
+          'sẽ được tích hợp vào mục này. Chưa có ngân hàng ' +
+          'câu hỏi được kết nối.' +
+        '</p>' +
+
+      '</div>' +
+
+    '</div>';
 }
 
 /* =====================================================
@@ -506,25 +530,27 @@ function renderChecklist() {
 
   if (!container) return;
 
-  container.innerHTML = CHECKLIST_ITEMS.map((item, index) => {
+  let html = '';
+
+  CHECKLIST_ITEMS.forEach(function(item, index) {
     const checked = studyState.checklist.includes(index);
 
-    return `
-      <label class="glass rounded-2xl p-4 flex items-center gap-3 cursor-pointer">
+    html +=
+      '<label class="glass rounded-2xl p-4 flex items-center gap-3 cursor-pointer">' +
 
-        <input
-          type="checkbox"
-          ${checked ? 'checked' : ''}
-          onchange="toggleChecklist(${index}, this.checked)"
-          class="w-5 h-5 accent-violet-500">
+        '<input type="checkbox" ' +
+          (checked ? 'checked' : '') +
+          ' onchange="toggleChecklist(' + index + ', this.checked)" ' +
+          'class="w-5 h-5 accent-violet-500">' +
 
-        <span class="text-sm font-semibold text-slate-700">
-          ${item}
-        </span>
+        '<span class="text-sm font-semibold text-slate-700">' +
+          item +
+        '</span>' +
 
-      </label>
-    `;
-  }).join('');
+      '</label>';
+  });
+
+  container.innerHTML = html;
 
   updateChecklistCount();
 }
@@ -536,7 +562,9 @@ function toggleChecklist(index, checked) {
     }
   } else {
     studyState.checklist =
-      studyState.checklist.filter(item => item !== index);
+      studyState.checklist.filter(function(item) {
+        return item !== index;
+      });
   }
 
   saveState();
@@ -548,7 +576,9 @@ function updateChecklistCount() {
 
   if (count) {
     count.textContent =
-      `${studyState.checklist.length}/${CHECKLIST_ITEMS.length} nhiệm vụ hoàn thành`;
+      studyState.checklist.length +
+      '/' + CHECKLIST_ITEMS.length +
+      ' nhiệm vụ hoàn thành';
   }
 }
 
@@ -566,7 +596,8 @@ function updateTimerDisplay() {
   const seconds = timerRemaining % 60;
 
   display.textContent =
-    `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    String(minutes).padStart(2, '0') + ':' +
+    String(seconds).padStart(2, '0');
 
   if (bar) {
     bar.style.width =
@@ -597,7 +628,7 @@ function toggleTimer() {
   if (button) button.textContent = 'Tạm dừng';
   if (status) status.textContent = 'Đang tập trung học tập.';
 
-  timerInterval = setInterval(() => {
+  timerInterval = setInterval(function() {
     timerRemaining--;
 
     updateTimerDisplay();
@@ -607,7 +638,10 @@ function toggleTimer() {
       timerRunning = false;
 
       if (button) button.textContent = 'Bắt đầu';
-      if (status) status.textContent = 'Đã hoàn thành 60 phút học tập!';
+
+      if (status) {
+        status.textContent = 'Đã hoàn thành 60 phút học tập!';
+      }
 
       showToast('🎉 Hoàn thành phiên học 60 phút!');
     }
@@ -651,7 +685,9 @@ function startVoiceCheck() {
   if (recognition) {
     try {
       recognition.stop();
-    } catch (error) {}
+    } catch (error) {
+      console.warn(error);
+    }
   }
 
   recognition = new SpeechRecognition();
@@ -685,7 +721,7 @@ function startVoiceCheck() {
     status.textContent = '🎙 Đang nhận diện giọng nói tiếng Việt...';
   }
 
-  recognition.onresult = event => {
+  recognition.onresult = function(event) {
     let finalText = '';
     let interimText = '';
 
@@ -694,12 +730,12 @@ function startVoiceCheck() {
       i < event.results.length;
       i++
     ) {
-      const text = event.results[i][0].transcript;
+      const spokenText = event.results[i][0].transcript;
 
       if (event.results[i].isFinal) {
-        finalText += text + ' ';
+        finalText += spokenText + ' ';
       } else {
-        interimText += text;
+        interimText += spokenText;
       }
     }
 
@@ -711,16 +747,15 @@ function startVoiceCheck() {
     }
   };
 
-  recognition.onerror = event => {
+  recognition.onerror = function(event) {
     if (status) {
-      status.textContent =
-        'Lỗi nhận diện: ' + event.error;
+      status.textContent = 'Lỗi nhận diện: ' + event.error;
     }
 
     finishVoiceUI();
   };
 
-  recognition.onend = () => {
+  recognition.onend = function() {
     finishVoiceUI();
   };
 
@@ -734,7 +769,11 @@ function startVoiceCheck() {
 
 function stopVoiceCheck() {
   if (recognition) {
-    recognition.stop();
+    try {
+      recognition.stop();
+    } catch (error) {
+      console.warn(error);
+    }
   }
 }
 
@@ -756,20 +795,17 @@ function finishVoiceUI() {
   if (result && voiceTranscript.trim()) {
     result.classList.remove('hidden');
 
-    result.innerHTML = `
-      <div class="social-answer">
-        <b>Đã nhận diện giọng nói.</b>
-
-        <p class="mt-2">
-          Nội dung nhận diện đã được hiển thị ở phía trên.
-        </p>
-
-        <p class="mt-2 text-xs">
-          Chưa có bộ đáp án và thang điểm tương ứng được
-          kết nối nên hệ thống chưa thể đưa ra điểm số đáng tin cậy.
-        </p>
-      </div>
-    `;
+    result.innerHTML =
+      '<div class="social-answer">' +
+        '<b>Đã nhận diện giọng nói.</b>' +
+        '<p class="mt-2">' +
+          'Nội dung nhận diện đã được hiển thị ở phía trên.' +
+        '</p>' +
+        '<p class="mt-2 text-xs">' +
+          'Chưa có bộ đáp án và thang điểm tương ứng được ' +
+          'kết nối nên hệ thống chưa thể đưa ra điểm số đáng tin cậy.' +
+        '</p>' +
+      '</div>';
   }
 }
 
@@ -778,11 +814,19 @@ function finishVoiceUI() {
 ===================================================== */
 
 function openResetModal() {
-  document.getElementById('resetModal')?.classList.remove('hidden');
+  const modal = document.getElementById('resetModal');
+
+  if (modal) {
+    modal.classList.remove('hidden');
+  }
 }
 
 function closeResetModal() {
-  document.getElementById('resetModal')?.classList.add('hidden');
+  const modal = document.getElementById('resetModal');
+
+  if (modal) {
+    modal.classList.add('hidden');
+  }
 }
 
 function confirmReset() {
@@ -806,8 +850,6 @@ function confirmReset() {
    13. TOAST
 ===================================================== */
 
-let toastTimeout = null;
-
 function showToast(message) {
   const toast = document.getElementById('toast');
 
@@ -818,7 +860,7 @@ function showToast(message) {
 
   clearTimeout(toastTimeout);
 
-  toastTimeout = setTimeout(() => {
+  toastTimeout = setTimeout(function() {
     toast.classList.add('hidden');
   }, 3000);
 }
@@ -834,10 +876,38 @@ function refreshIcons() {
 }
 
 /* =====================================================
-   15. INITIALIZE
+   15. GLOBAL FUNCTIONS
 ===================================================== */
 
-document.addEventListener('DOMContentLoaded', () => {
+window.showGrade = showGrade;
+window.showSection = showSection;
+window.backToHome = backToHome;
+window.backToGrade = backToGrade;
+window.backToSubjects = backToSubjects;
+
+window.openSubjectByIndex = openSubjectByIndex;
+window.openSubject = openSubject;
+
+window.switchTab = switchTab;
+window.switchSocialTab = switchSocialTab;
+
+window.toggleChecklist = toggleChecklist;
+
+window.toggleTimer = toggleTimer;
+window.resetTimer = resetTimer;
+
+window.startVoiceCheck = startVoiceCheck;
+window.stopVoiceCheck = stopVoiceCheck;
+
+window.openResetModal = openResetModal;
+window.closeResetModal = closeResetModal;
+window.confirmReset = confirmReset;
+
+/* =====================================================
+   16. INITIALIZE
+===================================================== */
+
+function initializeStudyStudio() {
   loadState();
 
   showSection('studyHome');
@@ -847,6 +917,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   refreshIcons();
 
-  console.log('Study Studio initialized.');
-});
-```
+  console.log('Study Studio initialized successfully.');
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener(
+    'DOMContentLoaded',
+    initializeStudyStudio
+  );
+} else {
+  initializeStudyStudio();
+}

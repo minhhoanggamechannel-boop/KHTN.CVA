@@ -1544,3 +1544,367 @@ console.log("Study Studio: Đã nạp dữ liệu ngân hàng đề!");
 
 })();
 
+
+/* =====================================================
+   STUDY STUDIO
+   QUESTION BANK — PART 1
+   Ngân hàng câu hỏi lớp 4 và lớp 9
+===================================================== */
+
+const STUDY_QUESTION_BANK = {
+
+  /* =========================
+     KHỐI 4
+  ========================= */
+
+  "Toán 4": [
+    {
+      question: "Tính: 3 245 + 2 178 = ?",
+      options: ["5 313", "5 423", "5 523", "5 413"],
+      answer: 1,
+      explanation: "3 245 + 2 178 = 5 423."
+    },
+    {
+      question: "Tính: 8 000 − 3 465 = ?",
+      options: ["4 535", "4 635", "5 535", "4 545"],
+      answer: 0,
+      explanation: "8 000 − 3 465 = 4 535."
+    },
+    {
+      question: "Một hình chữ nhật có chiều dài 12 cm, chiều rộng 5 cm. Chu vi là:",
+      options: ["17 cm", "34 cm", "60 cm", "24 cm"],
+      answer: 1,
+      explanation: "(12 + 5) × 2 = 34 cm."
+    },
+    {
+      question: "3 tấn bằng bao nhiêu ki-lô-gam?",
+      options: ["300 kg", "3 000 kg", "30 000 kg", "3 000 g"],
+      answer: 1,
+      explanation: "1 tấn = 1 000 kg. Vậy 3 tấn = 3 000 kg."
+    },
+    {
+      question: "Phân số nào bằng 1/2?",
+      options: ["2/3", "3/6", "2/5", "4/6"],
+      answer: 1,
+      explanation: "3/6 rút gọn bằng 1/2."
+    }
+  ],
+
+  "Tiếng Việt 4": [
+    {
+      question: "Từ nào sau đây là danh từ?",
+      options: ["Chạy", "Xinh đẹp", "Học sinh", "Nhanh"],
+      answer: 2,
+      explanation: "Học sinh là từ chỉ người, thuộc nhóm danh từ."
+    },
+    {
+      question: "Chủ ngữ trong câu 'Những chú chim hót líu lo trên cành' là:",
+      options: ["Hót líu lo", "Những chú chim", "Trên cành", "Líu lo"],
+      answer: 1,
+      explanation: "Chủ ngữ trả lời câu hỏi Ai? — Những chú chim."
+    },
+    {
+      question: "Từ nào là từ láy?",
+      options: ["Long lanh", "Nhà cửa", "Sách vở", "Bàn ghế"],
+      answer: 0,
+      explanation: "Long lanh là từ láy."
+    },
+    {
+      question: "Dấu câu thích hợp ở cuối câu hỏi là:",
+      options: [".", "!", "?", ","],
+      answer: 2,
+      explanation: "Câu hỏi thường kết thúc bằng dấu chấm hỏi."
+    },
+    {
+      question: "Từ trái nghĩa với 'dũng cảm' là:",
+      options: ["Gan dạ", "Nhút nhát", "Mạnh mẽ", "Kiên cường"],
+      answer: 1,
+      explanation: "Nhút nhát trái nghĩa với dũng cảm."
+    }
+  ],
+
+  "Tiếng Anh 4": [
+    {
+      question: "Choose the correct word: I ___ a student.",
+      options: ["am", "is", "are", "be"],
+      answer: 0,
+      explanation: "With the subject I, we use am."
+    },
+    {
+      question: "What is the plural of 'child'?",
+      options: ["childs", "childes", "children", "childrens"],
+      answer: 2,
+      explanation: "The irregular plural of child is children."
+    },
+    {
+      question: "She ___ to school every day.",
+      options: ["go", "goes", "going", "went"],
+      answer: 1,
+      explanation: "With she in the present simple, use goes."
+    },
+    {
+      question: "Which one is a fruit?",
+      options: ["Carrot", "Potato", "Apple", "Onion"],
+      answer: 2,
+      explanation: "Apple means quả táo."
+    },
+    {
+      question: "There ___ two books on the table.",
+      options: ["is", "am", "are", "be"],
+      answer: 2,
+      explanation: "Two books is plural, so we use are."
+    }
+  ],
+
+  "Khoa học 4": [
+    {
+      question: "Cơ quan nào giúp cơ thể hô hấp?",
+      options: ["Tim", "Phổi", "Dạ dày", "Thận"],
+      answer: 1,
+      explanation: "Phổi là cơ quan chính thực hiện trao đổi khí."
+    },
+    {
+      question: "Nước có thể tồn tại ở những thể nào?",
+      options: [
+        "Rắn và lỏng",
+        "Lỏng và khí",
+        "Rắn, lỏng và khí",
+        "Chỉ thể lỏng"
+      ],
+      answer: 2,
+      explanation: "Nước tồn tại ở thể rắn, lỏng và khí."
+    },
+    {
+      question: "Thực vật cần yếu tố nào để quang hợp?",
+      options: ["Ánh sáng", "Âm thanh", "Bóng tối", "Khói"],
+      answer: 0,
+      explanation: "Ánh sáng là điều kiện cần cho quang hợp."
+    },
+    {
+      question: "Nguồn năng lượng chủ yếu của Trái Đất là:",
+      options: ["Mặt Trăng", "Mặt Trời", "Than đá", "Dầu mỏ"],
+      answer: 1,
+      explanation: "Mặt Trời cung cấp phần lớn năng lượng cho Trái Đất."
+    },
+    {
+      question: "Việc làm nào giúp bảo vệ nguồn nước?",
+      options: [
+        "Đổ rác xuống sông",
+        "Xả dầu xuống cống",
+        "Thu gom rác đúng nơi",
+        "Lãng phí nước"
+      ],
+      answer: 2,
+      explanation: "Thu gom rác đúng nơi giúp hạn chế ô nhiễm nguồn nước."
+    }
+  ],
+
+  "Lịch sử và Địa lí 4": [
+    {
+      question: "Nhà nước Văn Lang gắn với thời đại các vua nào?",
+      options: ["Ngô", "Hùng", "Lý", "Trần"],
+      answer: 1,
+      explanation: "Nhà nước Văn Lang do các vua Hùng đứng đầu."
+    },
+    {
+      question: "Thành Cổ Loa gắn với nhân vật lịch sử nào?",
+      options: ["An Dương Vương", "Lê Lợi", "Quang Trung", "Trần Hưng Đạo"],
+      answer: 0,
+      explanation: "An Dương Vương xây dựng thành Cổ Loa."
+    },
+    {
+      question: "Đồng bằng sông Hồng nằm chủ yếu ở miền nào?",
+      options: ["Bắc Bộ", "Nam Bộ", "Tây Nguyên", "Nam Trung Bộ"],
+      answer: 0,
+      explanation: "Đồng bằng sông Hồng thuộc khu vực Bắc Bộ."
+    },
+    {
+      question: "Hoạt động kinh tế phổ biến ở đồng bằng là:",
+      options: [
+        "Trồng lúa nước",
+        "Khai thác băng",
+        "Trồng cây trên núi cao",
+        "Chăn nuôi tuần lộc"
+      ],
+      answer: 0,
+      explanation: "Địa hình bằng phẳng và đất phù sa thuận lợi cho trồng lúa."
+    },
+    {
+      question: "Hoàng Sa và Trường Sa là hai quần đảo thuộc chủ quyền của:",
+      options: ["Việt Nam", "Lào", "Campuchia", "Thái Lan"],
+      answer: 0,
+      explanation: "Hoàng Sa và Trường Sa thuộc chủ quyền Việt Nam."
+    }
+  ],
+
+  /* =========================
+     KHỐI 9
+  ========================= */
+
+  "KHTN 9": [
+    {
+      question: "Đơn vị của công suất là:",
+      options: ["Jun (J)", "Oát (W)", "Niutơn (N)", "Mét (m)"],
+      answer: 1,
+      explanation: "Công suất có đơn vị là oát (W)."
+    },
+    {
+      question: "Công thức tính động năng là:",
+      options: [
+        "Wđ = mv²",
+        "Wđ = 1/2 mv²",
+        "Wt = mgh",
+        "P = A/t"
+      ],
+      answer: 1,
+      explanation: "Động năng được tính bằng Wđ = 1/2 mv²."
+    },
+    {
+      question: "Kim loại nào không phản ứng với dung dịch HCl loãng?",
+      options: ["Mg", "Zn", "Fe", "Cu"],
+      answer: 3,
+      explanation: "Cu đứng sau H trong dãy hoạt động hóa học nên không phản ứng với HCl loãng."
+    },
+    {
+      question: "Trong lăng kính, ánh sáng màu nào bị lệch ít nhất?",
+      options: ["Tím", "Lam", "Đỏ", "Chàm"],
+      answer: 2,
+      explanation: "Ánh sáng đỏ bị lệch ít nhất, ánh sáng tím bị lệch nhiều nhất."
+    },
+    {
+      question: "Hai điện trở 40Ω và 60Ω mắc nối tiếp. Điện trở tương đương là:",
+      options: ["20Ω", "24Ω", "100Ω", "2/3Ω"],
+      answer: 2,
+      explanation: "R = R1 + R2 = 40 + 60 = 100Ω."
+    },
+    {
+      question: "Phương trình phản ứng của sắt với HCl là:",
+      options: [
+        "Fe + 2HCl → FeCl₂ + H₂",
+        "Fe + HCl → FeCl₃",
+        "2Fe + 3HCl → Fe₂Cl₃",
+        "Fe + H₂O → FeO + H₂"
+      ],
+      answer: 0,
+      explanation: "Sắt tác dụng với HCl tạo muối FeCl₂ và khí H₂."
+    },
+    {
+      question: "Công thức tính chiết suất của môi trường khi ánh sáng truyền từ không khí vào môi trường là:",
+      options: [
+        "n = sin r / sin i",
+        "n = sin i / sin r",
+        "n = i + r",
+        "n = i × r"
+      ],
+      answer: 1,
+      explanation: "Theo định luật khúc xạ: n = sin i / sin r."
+    }
+  ],
+
+  "Lịch sử 9": [
+    {
+      question: "Trật tự thế giới hai cực sau Chiến tranh thế giới thứ hai được gọi là:",
+      options: [
+        "Trật tự Véc-xai",
+        "Trật tự hai cực I-an-ta",
+        "Trật tự đơn cực",
+        "Trật tự Viên"
+      ],
+      answer: 1,
+      explanation: "Hội nghị I-an-ta góp phần hình thành trật tự thế giới hai cực."
+    },
+    {
+      question: "Ai là người đầu tiên bay vào vũ trụ?",
+      options: ["Neil Armstrong", "Yuri Gagarin", "John Glenn", "Phạm Tuân"],
+      answer: 1,
+      explanation: "Yuri Gagarin thực hiện chuyến bay vào vũ trụ năm 1961."
+    },
+    {
+      question: "Chiến tranh lạnh chủ yếu là sự đối đầu giữa:",
+      options: ["Mĩ và Liên Xô", "Anh và Pháp", "Đức và Italia", "Trung Quốc và Nhật Bản"],
+      answer: 0,
+      explanation: "Mĩ và Liên Xô là hai siêu cường đứng đầu hai phe."
+    },
+    {
+      question: "Liên minh châu Âu (EU) chính thức được thành lập năm:",
+      options: ["1945", "1957", "1993", "2001"],
+      answer: 2,
+      explanation: "EU chính thức được thành lập năm 1993."
+    },
+    {
+      question: "Một nguyên nhân dẫn đến sự tan rã của Liên Xô là:",
+      options: [
+        "Cải cách mắc nhiều sai lầm",
+        "Không có tài nguyên",
+        "Không có công nghiệp",
+        "Không tham gia quốc tế"
+      ],
+      answer: 0,
+      explanation: "Đường lối cải tổ mắc nhiều sai lầm làm khủng hoảng thêm trầm trọng."
+    },
+    {
+      question: "Thắng lợi của Cách mạng tháng Tám năm 1945 đã:",
+      options: [
+        "Thành lập nước Việt Nam Dân chủ Cộng hòa",
+        "Kết thúc Chiến tranh thế giới thứ nhất",
+        "Thành lập ASEAN",
+        "Mở đầu công cuộc Đổi mới"
+      ],
+      answer: 0,
+      explanation: "Thắng lợi của Cách mạng tháng Tám dẫn đến sự ra đời của nước Việt Nam Dân chủ Cộng hòa."
+    }
+  ],
+
+  "Địa lí 9": [
+    {
+      question: "Trung du và miền núi Bắc Bộ có thế mạnh nổi bật về:",
+      options: [
+        "Khai thác khoáng sản và thủy điện",
+        "Trồng lúa quy mô lớn nhất nước",
+        "Nuôi trồng thủy sản nước mặn",
+        "Du lịch biển đảo"
+      ],
+      answer: 0,
+      explanation: "Vùng có tài nguyên khoáng sản và tiềm năng thủy điện lớn."
+    },
+    {
+      question: "Loại hình vận tải đảm nhận phần lớn khối lượng hàng hóa ở nước ta là:",
+      options: ["Đường bộ", "Đường hàng không", "Đường ống", "Đường sắt"],
+      answer: 0,
+      explanation: "Đường bộ đảm nhận phần lớn khối lượng vận tải hàng hóa."
+    },
+    {
+      question: "Công nghiệp chế biến lương thực, thực phẩm thường phân bố gần:",
+      options: [
+        "Nguồn nguyên liệu và thị trường",
+        "Vùng băng tuyết",
+        "Nơi dân cư thưa thớt",
+        "Các mỏ kim loại"
+      ],
+      answer: 0,
+      explanation: "Ngành thường đặt gần vùng nguyên liệu và thị trường tiêu thụ."
+    },
+    {
+      question: "Nguồn năng lượng tái tạo là:",
+      options: ["Than đá", "Dầu mỏ", "Điện gió", "Khí tự nhiên"],
+      answer: 2,
+      explanation: "Gió là nguồn năng lượng tái tạo."
+    },
+    {
+      question: "Việt Nam hiện có bao nhiêu dân tộc?",
+      options: ["52", "53", "54", "55"],
+      answer: 2,
+      explanation: "Việt Nam có 54 dân tộc cùng sinh sống."
+    },
+    {
+      question: "Nhà máy thủy điện Sơn La được xây dựng trên sông:",
+      options: ["Sông Hồng", "Sông Đà", "Sông Mã", "Sông Cả"],
+      answer: 1,
+      explanation: "Thủy điện Sơn La được xây dựng trên sông Đà."
+    }
+  ]
+
+};
+
+// Kiểm tra dữ liệu khi tải trang
+console.log("Study Studio: Question Bank loaded.", STUDY_QUESTION_BANK);

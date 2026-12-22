@@ -722,78 +722,28 @@ function toggleShortAnswer(id) {
 
 /* 14. ESSAY */
 function renderEssay(subject) {
-  const bank = getBank(subject);
-  const questions = bank?.essays || bank?.essay || [];
+  <div class="mt-4">
+  <textarea
+    id="essay_${id}"
+    rows="4"
+    placeholder="Viết hoặc đọc câu trả lời của em..."
+    class="w-full p-3 rounded-2xl border border-violet-100 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-violet-300">${escapeHTML(saved?.response || '')}</textarea>
 
-  if (!questions.length) {
-    return '<p class="text-sm text-slate-500">Chưa có câu tự luận.</p>';
-  }
+  <div class="flex flex-wrap items-center gap-2 mt-3">
+    <button
+      type="button"
+      id="essay_mic_btn_${id}"
+      onclick="toggleEssayMic('${id}')"
+      class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-sm font-bold">
+      🎙 Nhập bằng giọng nói
+    </button>
 
-  return questions.map((item, index) => {
-    const id = `${subject}_essay_${index}`;
-    const saved = studyState.answered[id];
-    const answers = item.answer || item.answers || [];
-
-    const answerHTML = Array.isArray(answers)
-      ? answers.map((answer, i) => `
-          <div class="mt-3 rounded-xl bg-white/80 p-3">
-            <p class="text-xs font-bold text-violet-600 mb-1">
-              Ý ${i + 1}
-            </p>
-            <p class="text-sm text-slate-700 leading-7">
-              ${escapeHTML(answer)}
-            </p>
-          </div>
-        `).join('')
-      : `
-          <p class="text-sm text-slate-700 leading-7">
-            ${escapeHTML(answers)}
-          </p>
-        `;
-
-    return questionCard(
-      `Bài ${index + 1}`,
-      `
-        <h3 class="font-bold text-slate-800 text-base">
-          ${escapeHTML(item.title || item.q || 'Bài tự luận')}
-        </h3>
-
-        <textarea
-          id="essay_${id}"
-          rows="4"
-          placeholder="Viết câu trả lời của em tại đây..."
-          class="w-full mt-4 p-3 rounded-2xl border border-violet-100 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-violet-300">${escapeHTML(saved?.response || '')}</textarea>
-
-        <button
-          type="button"
-          onclick="saveEssayResponse('${id}')"
-          class="mt-3 px-4 py-2.5 rounded-xl bg-violet-500 text-white text-sm font-bold">
-          Lưu bài làm
-        </button>
-
-        <button
-          type="button"
-          onclick="toggleEssayAnswer('${id}')"
-          class="mt-3 ml-2 px-4 py-2.5 rounded-xl bg-violet-50 text-violet-700 text-sm font-bold">
-          ${saved?.revealed ? 'Ẩn bài giải' : 'Xem bài giải'}
-        </button>
-
-        ${saved?.revealed ? `
-          <div class="mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
-            <p class="text-xs font-extrabold text-emerald-700 mb-2">
-              BÀI GIẢI THAM KHẢO
-            </p>
-            ${answerHTML}
-          </div>
-        ` : ''}
-      `,
-      index,
-      subject,
-      'essay'
-    );
-  }).join('');
-}
-
+    <span
+      id="essay_mic_status_${id}"
+      class="text-xs text-slate-500">
+    </span>
+  </div>
+</div>
 function saveEssayResponse(id) {
   const textarea = $('essay_' + id);
   if (!textarea) return;
@@ -1297,6 +1247,138 @@ function confirmReset() {
   showToast('Đã đặt lại tiến độ học tập.');
 }
 
+/* MIC CHO TỪNG CÂU TỰ LUẬN */
+
+function toggleEssayMic(id) {
+  if (activeEssayMicId === id && essayRecognition) {
+    essayRecognition.stop();
+    return;
+  }
+
+  const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    showToast('Trình duyệt chưa hỗ trợ nhận diện giọng nói.');
+    return;
+  }
+
+  if (!window.isSecureContext) {
+    showToast('Micro cần HTTPS hoặc localhost.');
+    return;
+  }
+
+  // Dừng mic của câu trước nếu đang hoạt động
+  if (essayRecognition) {
+    essayRecognition.stop();
+  }
+
+  const textarea = $('essay_' + id);
+  const button = $('essay_mic_btn_' + id);
+  const status = $('essay_mic_status_' + id);
+
+  if (!textarea) return;
+
+  const saved = studyState.answered[id] || {};
+  saved.response = textarea.value;
+  studyState.answered[id] = saved;
+  saveState();
+
+  const recognitionInstance = new SpeechRecognition();
+
+  essayRecognition = recognitionInstance;
+  activeEssayMicId = id;
+
+  recognitionInstance.lang = 'vi-VN';
+  recognitionInstance.continuous = true;
+  recognitionInstance.interimResults = true;
+
+  if (button) {
+    button.innerHTML = '⏹ Dừng đọc';
+    button.classList.add('bg-rose-100');
+  }
+
+  if (status) {
+    status.textContent = 'Đang lắng nghe...';
+  }
+
+  recognitionInstance.onresult = event => {
+    let finalText = '';
+    let interimText = '';
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const transcript = event.results[i][0].transcript;
+
+      if (event.results[i].isFinal) {
+        finalText += transcript;
+      } else {
+        interimText += transcript;
+      }
+    }
+
+    if (finalText.trim()) {
+      const separator = textarea.value.trim() ? ' ' : '';
+      textarea.value += separator + finalText.trim();
+
+      const current = studyState.answered[id] || {};
+      current.response = textarea.value;
+      studyState.answered[id] = current;
+
+      saveState();
+    }
+
+    if (status) {
+      status.textContent = interimText
+        ? 'Đang nhận diện: ' + interimText
+        : 'Đã nhận diện nội dung.';
+    }
+  };
+
+  recognitionInstance.onerror = event => {
+    if (status) {
+      status.textContent = 'Lỗi micro: ' + event.error;
+    }
+  };
+
+  recognitionInstance.onend = () => {
+    if (activeEssayMicId !== id) return;
+
+    if (button) {
+      button.innerHTML = '🎙 Nhập bằng giọng nói';
+      button.classList.remove('bg-rose-100');
+    }
+
+    if (status) {
+      status.textContent = 'Đã dừng micro.';
+    }
+
+    essayRecognition = null;
+    activeEssayMicId = null;
+
+    const current = studyState.answered[id] || {};
+    current.response = textarea.value;
+    studyState.answered[id] = current;
+    saveState();
+  };
+
+  try {
+    recognitionInstance.start();
+  } catch (error) {
+    essayRecognition = null;
+    activeEssayMicId = null;
+
+    if (button) {
+      button.innerHTML = '🎙 Nhập bằng giọng nói';
+      button.classList.remove('bg-rose-100');
+    }
+
+    if (status) {
+      status.textContent = 'Không thể khởi động micro.';
+    }
+  }
+}
+
 /* 21. GLOBAL FUNCTIONS */
 window.showGrade = showGrade;
 window.showSection = showSection;
@@ -1329,7 +1411,7 @@ window.stopVoiceCheck = stopVoiceCheck;
 window.openResetModal = openResetModal;
 window.closeResetModal = closeResetModal;
 window.confirmReset = confirmReset;
-
+window.toggleEssayMic = toggleEssayMic;
 /* 22. INITIALIZE */
 function initializeStudyStudio() {
   loadState();

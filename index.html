@@ -5,7 +5,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#fbfaff">
-
   <title>Study Studio • Ôn tập lớp 4 & lớp 9</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
@@ -112,6 +111,13 @@
       color: white;
     }
 
+    .social-subject-active {
+      border: 2px solid #7564d8 !important;
+      background: #f3f0ff !important;
+      color: #684fd0 !important;
+      box-shadow: 0 5px 18px #7564d822;
+    }
+
     .formula-box {
       padding: 18px;
       background: linear-gradient(135deg,#f6f2ff,#f0fbf8);
@@ -155,11 +161,8 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-teal-400 text-white grid place-items-center shadow-lg">
             <i data-lucide="graduation-cap"></i>
           </div>
-
           <div>
-            <div class="font-extrabold text-xl text-slate-800">
-              STUDY STUDIO
-            </div>
+            <div class="font-extrabold text-xl text-slate-800">STUDY STUDIO</div>
             <div class="text-xs text-slate-500 font-semibold tracking-wider">
               HỌC TẬP • LUYỆN TẬP • BỨT PHÁ
             </div>
@@ -178,7 +181,6 @@
           Chọn khối lớp và môn học để học lý thuyết,
           luyện tập và kiểm tra kiến thức.
         </p>
-
         <div class="studio-tags">
           <span>📚 Đề cương riêng</span>
           <span>🎯 Luyện tập tương tác</span>
@@ -191,24 +193,16 @@
           class="bento-card text-left bg-white border rounded-3xl p-7 shadow-lg">
           <div class="text-4xl mb-4">🎒</div>
           <div class="text-3xl font-extrabold text-slate-800">LỚP 4</div>
-          <p class="text-sm text-slate-500 mt-2">
-            Ôn tập kiến thức nền tảng.
-          </p>
-          <div class="mt-5 text-sm font-bold text-orange-600">
-            Khám phá môn học →
-          </div>
+          <p class="text-sm text-slate-500 mt-2">Ôn tập kiến thức nền tảng.</p>
+          <div class="mt-5 text-sm font-bold text-orange-600">Khám phá môn học →</div>
         </button>
 
         <button onclick="showGrade('9')"
           class="bento-card text-left bg-white border rounded-3xl p-7 shadow-lg">
           <div class="text-4xl mb-4">🧪</div>
           <div class="text-3xl font-extrabold text-slate-800">LỚP 9</div>
-          <p class="text-sm text-slate-500 mt-2">
-            Hệ thống ôn tập và luyện đề.
-          </p>
-          <div class="mt-5 text-sm font-bold text-violet-600">
-            Khám phá môn học →
-          </div>
+          <p class="text-sm text-slate-500 mt-2">Hệ thống ôn tập và luyện đề.</p>
+          <div class="mt-5 text-sm font-bold text-violet-600">Khám phá môn học →</div>
         </button>
       </div>
 
@@ -221,15 +215,12 @@
   <!-- CHỌN MÔN -->
   <section id="gradeView" class="hidden min-h-screen px-4 py-8 sm:px-6">
     <div class="max-w-6xl mx-auto">
-
       <button onclick="backToHome()" class="text-sm font-bold text-slate-500 mb-7">
         ← Trang chủ
       </button>
 
       <div id="gradeBanner" class="rounded-3xl p-8 text-white mb-8 shadow-xl">
-        <div class="text-xs font-extrabold tracking-widest opacity-80 mb-2">
-          STUDY STUDIO
-        </div>
+        <div class="text-xs font-extrabold tracking-widest opacity-80 mb-2">STUDY STUDIO</div>
         <h1 id="gradeTitle" class="text-4xl font-extrabold">LỚP 9</h1>
         <p id="gradeDescription" class="mt-3 text-white/80">
           Chọn môn học để bắt đầu.
@@ -242,14 +233,12 @@
       </div>
 
       <div id="subjectGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-
     </div>
   </section>
 
-  <!-- KHU VỰC MÔN HỌC -->
+  <!-- MÔN HỌC CHƯA RA MẮT -->
   <section id="comingSoon" class="hidden min-h-screen px-4 py-8 sm:px-6">
     <div class="max-w-5xl mx-auto">
-
       <button onclick="backToGrade()" class="text-sm font-bold text-slate-500 mb-7">
         ← Danh sách môn học
       </button>
@@ -257,9 +246,7 @@
       <section class="studio-hero mb-7">
         <div class="studio-kicker">STUDY SPACE</div>
         <h2 id="comingTitle">Môn học</h2>
-        <p id="comingDescription">
-          Chọn nội dung để bắt đầu học tập.
-        </p>
+        <p id="comingDescription">Chọn nội dung để bắt đầu học tập.</p>
       </section>
 
       <div class="grid sm:grid-cols-2 gap-4">
@@ -267,27 +254,21 @@
           class="bento-card glass p-6 text-left">
           <div class="text-3xl mb-3">📝</div>
           <h3 class="font-extrabold text-lg">Ngân hàng đề</h3>
-          <p class="text-sm text-slate-500 mt-2">
-            Làm bài và nhận kết quả tự động.
-          </p>
+          <p class="text-sm text-slate-500 mt-2">Làm bài và nhận kết quả tự động.</p>
         </button>
 
         <button onclick="showBankHistory()"
           class="bento-card glass p-6 text-left">
           <div class="text-3xl mb-3">📊</div>
           <h3 class="font-extrabold text-lg">Lịch sử làm bài</h3>
-          <p class="text-sm text-slate-500 mt-2">
-            Theo dõi kết quả những lần luyện tập.
-          </p>
+          <p class="text-sm text-slate-500 mt-2">Theo dõi kết quả luyện tập.</p>
         </button>
       </div>
-
     </div>
   </section>
 
   <!-- KHTN 9 -->
   <section id="subjectApp" class="hidden">
-
     <div class="max-w-6xl mx-auto px-4 pt-5">
       <button onclick="backToGrade()"
         class="rounded-xl bg-white border px-4 py-2 text-xs font-bold text-slate-500">
@@ -305,7 +286,6 @@
             <span id="progressText">0%</span>
           </div>
         </div>
-
         <div class="mt-3 h-2 bg-slate-100 rounded-full overflow-hidden">
           <div id="progressBar" class="progress-shimmer h-full rounded-full" style="width:0%"></div>
         </div>
@@ -313,7 +293,6 @@
     </header>
 
     <main class="max-w-6xl mx-auto px-3 sm:px-6 pt-4">
-
       <section class="studio-hero mb-6">
         <div class="studio-kicker">SCIENCE 9</div>
         <h2>Học chắc kiến thức.<br><span>Tự tin bứt phá.</span></h2>
@@ -330,12 +309,10 @@
           class="tab-pill-active flex-1 py-3 px-4 rounded-2xl font-semibold text-sm">
           Công thức & Lý thuyết
         </button>
-
         <button onclick="switchTab('quiz')" id="tab-btn-quiz"
           class="flex-1 py-3 px-4 rounded-2xl font-semibold text-sm">
           Luyện tập
         </button>
-
         <button onclick="switchTab('strategy')" id="tab-btn-strategy"
           class="flex-1 py-3 px-4 rounded-2xl font-semibold text-sm">
           Chiến thuật 60p
@@ -348,7 +325,7 @@
 
       <section id="tab-quiz" class="hidden">
         <div id="quizList" class="space-y-4"></div>
-        <button onclick="openBank('KHTN 9')"
+        <button onclick="openBank('khtn9','mcq')"
           class="mt-5 rounded-2xl px-5 py-3 bg-violet-600 text-white font-bold">
           📝 Mở ngân hàng đề KHTN 9
         </button>
@@ -364,9 +341,7 @@
           <div class="timer-track mt-3">
             <div id="timerProgressBar" class="timer-fill"></div>
           </div>
-          <p id="timerStatus" class="text-sm text-slate-500 my-4">
-            Sẵn sàng bắt đầu.
-          </p>
+          <p id="timerStatus" class="text-sm text-slate-500 my-4">Sẵn sàng bắt đầu.</p>
           <div class="flex gap-2">
             <button id="timerToggleBtn" onclick="toggleTimer()"
               class="rounded-xl px-4 py-2 bg-violet-500 text-white font-bold">
@@ -379,14 +354,12 @@
           </div>
         </div>
       </section>
-
     </main>
   </section>
 
-  <!-- LỊCH SỬ VÀ ĐỊA LÍ -->
+  <!-- LỊCH SỬ VÀ ĐỊA LÍ 9 -->
   <section id="socialStudiesApp" class="hidden min-h-screen px-4 py-8 sm:px-6">
     <div class="max-w-6xl mx-auto">
-
       <button onclick="backToGrade()" class="text-sm font-bold text-slate-500 mb-6">
         ← Danh sách môn học
       </button>
@@ -394,28 +367,37 @@
       <section class="studio-hero mb-6">
         <div class="studio-kicker">SOCIAL STUDIES 9</div>
         <h2>Lịch sử & Địa lí 9</h2>
-        <p>Chọn phân môn để ôn tập và luyện đề.</p>
+        <p>Chọn một phân môn bên dưới để bắt đầu ôn tập.</p>
       </section>
 
-      <div class="grid grid-cols-2 gap-3 mb-5">
-        <button onclick="selectSocialSubject('Lịch sử 9')"
-          class="glass p-5 text-left font-bold">
+      <!-- CHỌN PHÂN MÔN: KHÔNG MẶC ĐỊNH CHỌN LỊCH SỬ -->
+      <h3 class="font-extrabold text-lg mb-3">Chọn phân môn</h3>
+
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <button id="historySubjectBtn"
+          onclick="selectSocialSubject('history9')"
+          class="social-subject-btn glass p-5 text-left font-bold rounded-2xl">
           <span class="text-3xl block mb-2">🏛️</span>
-          Lịch sử 9
+          <span class="block">Lịch sử 9</span>
+          <span class="text-xs text-slate-500 font-medium mt-2 block">Ôn tập lịch sử</span>
         </button>
-        <button onclick="selectSocialSubject('Địa lí 9')"
-          class="glass p-5 text-left font-bold">
+
+        <button id="geographySubjectBtn"
+          onclick="selectSocialSubject('geography9')"
+          class="social-subject-btn glass p-5 text-left font-bold rounded-2xl">
           <span class="text-3xl block mb-2">🌏</span>
-          Địa lí 9
+          <span class="block">Địa lí 9</span>
+          <span class="text-xs text-slate-500 font-medium mt-2 block">Ôn tập địa lí</span>
         </button>
       </div>
 
-      <div id="socialSubjectName" class="font-extrabold text-xl mb-4">
-        Chọn phân môn
+      <div id="socialSubjectName"
+        class="font-extrabold text-xl mb-4">
+        Vui lòng chọn Lịch sử hoặc Địa lí
       </div>
 
       <div class="glass p-2 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
-        <button class="social-tab social-tab-active" data-social-tab="mcq"
+        <button class="social-tab" data-social-tab="mcq"
           onclick="switchSocialTab('mcq')">Trắc nghiệm</button>
         <button class="social-tab" data-social-tab="tf"
           onclick="switchSocialTab('tf')">Đúng / Sai</button>
@@ -425,7 +407,11 @@
           onclick="switchSocialTab('essay')">Tự luận</button>
       </div>
 
-      <div id="socialContent" class="space-y-4"></div>
+      <div id="socialContent" class="space-y-4">
+        <div class="glass p-5 text-center text-slate-500">
+          👆 Hãy chọn phân môn để hiển thị ngân hàng câu hỏi.
+        </div>
+      </div>
 
       <!-- VOICE CHECK -->
       <section class="glass p-5 sm:p-7 mt-7">
@@ -435,9 +421,7 @@
           </div>
           <div>
             <h2 class="font-extrabold text-xl">VOICE CHECK</h2>
-            <p class="text-xs text-slate-500">
-              Luyện trả lời bằng giọng nói tiếng Việt
-            </p>
+            <p class="text-xs text-slate-500">Luyện trả lời bằng giọng nói tiếng Việt</p>
           </div>
         </div>
 
@@ -460,8 +444,7 @@
         </div>
 
         <div id="voiceTranscript"
-          class="hidden rounded-2xl bg-white border p-4 mt-4 text-sm leading-7">
-        </div>
+          class="hidden rounded-2xl bg-white border p-4 mt-4 text-sm leading-7"></div>
 
         <div id="voiceResult" class="hidden mt-4"></div>
       </section>
@@ -469,7 +452,8 @@
   </section>
 
   <!-- QUESTION BANK OVERLAY -->
-  <div id="bankLayer" class="hidden fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm overflow-y-auto p-3 sm:p-6">
+  <div id="bankLayer"
+    class="hidden fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm overflow-y-auto p-3 sm:p-6">
     <div class="max-w-4xl mx-auto bg-white rounded-3xl p-5 sm:p-8 my-4 shadow-2xl">
       <div class="flex items-center justify-between gap-3 mb-6">
         <div>
@@ -478,7 +462,8 @@
             Ngân hàng đề
           </h2>
         </div>
-        <button onclick="closeBank()" class="rounded-xl bg-slate-100 px-4 py-2 font-bold">
+        <button onclick="closeBank()"
+          class="rounded-xl bg-slate-100 px-4 py-2 font-bold">
           Đóng ✕
         </button>
       </div>
@@ -488,31 +473,26 @@
 
   <!-- TOAST -->
   <div id="toast"
-    class="hidden fixed top-5 right-4 z-[200] max-w-xs px-4 py-3 rounded-2xl shadow-lg bg-violet-600 text-white font-semibold text-sm">
-  </div>
+    class="hidden fixed top-5 right-4 z-[200] max-w-xs px-4 py-3 rounded-2xl shadow-lg bg-violet-600 text-white font-semibold text-sm"></div>
 
   <!-- RESET MODAL -->
   <div id="resetModal"
     class="hidden fixed inset-0 z-[150] bg-slate-900/40 backdrop-blur-sm place-items-center p-4">
     <div class="bg-white rounded-3xl p-7 max-w-sm w-full shadow-2xl">
       <h2 class="text-xl font-extrabold mb-3">Đặt lại tiến độ?</h2>
-      <p class="text-sm text-slate-500 mb-6">
-        Tiến độ học tập sẽ được đặt lại.
-      </p>
+      <p class="text-sm text-slate-500 mb-6">Tiến độ học tập sẽ được đặt lại.</p>
       <div class="flex gap-2 justify-end">
-        <button onclick="closeResetModal()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold">
-          Hủy
-        </button>
-        <button onclick="confirmReset()" class="px-4 py-2 rounded-xl bg-rose-500 text-white font-bold">
-          Xác nhận
-        </button>
+        <button onclick="closeResetModal()"
+          class="px-4 py-2 rounded-xl bg-slate-100 font-bold">Hủy</button>
+        <button onclick="confirmReset()"
+          class="px-4 py-2 rounded-xl bg-rose-500 text-white font-bold">Xác nhận</button>
       </div>
     </div>
   </div>
 
-  <!-- LOAD DATA BEFORE APP -->
-  <script src="./question-bank.js" defer></script>
-  <script src="./app.js" defer></script>
+  <!-- TẢI NGÂN HÀNG ĐỀ TRƯỚC APP -->
+  <script src="./question-bank.js"></script>
+  <script src="./app.js"></script>
 
 </body>
 </html>

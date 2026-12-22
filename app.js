@@ -64,6 +64,9 @@ let timerRunning = false;
 
 let recognition = null;
 let voiceTranscript = '';
+// MIC RIÊNG CHO TỪNG CÂU TỰ LUẬN
+let essayRecognition = null;
+let activeEssayMicId = null;
 let toastTimeout = null;
 
 /* 3. SUBJECT DATA */

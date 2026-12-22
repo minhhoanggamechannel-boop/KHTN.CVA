@@ -709,3 +709,469 @@ window.getQuestionBank = function(subject) {
     { q: 11, question: "Cho các kim loại Au, Fe, Zn, Cu, Mg, Ag, Al. Có bao nhiêu kim loại không phản ứng với dung dịch CuSO₄ ở nhiệt độ thường?", answer: "3 kim loại: Au, Cu, Ag.", answerValue: 3 }
   ];
 })();
+
+/* =========================================================
+   STUDY STUDIO — RUBRIC CHẤM TỰ LUẬN
+   BỔ SUNG TIÊU CHÍ CHẤM CHO 3 MÔN LỚP 9
+========================================================= */
+
+(function () {
+  const B = window.QUESTION_BANK;
+  if (!B) return;
+
+  function addRubric(subject, rubrics) {
+    const essays = B[subject]?.essays;
+    if (!essays) return;
+
+    rubrics.forEach((criteria, index) => {
+      if (!essays[index]) return;
+
+      essays[index].rubric = {
+        threshold: 0.6,
+        criteria
+      };
+    });
+  }
+
+  // LỊCH SỬ 9
+  addRubric("history9", [
+    [
+      {
+        name: "Nguyên nhân Chiến tranh lạnh",
+        points: 5,
+        keywordGroups: [
+          ["liên xô", "my"],
+          ["doi dau", "doi dau"],
+          ["my muon", "ba chu the gioi", "ba chu"],
+          ["lien xo", "chu nghia xa hoi", "dong au"],
+          ["truman", "1947"]
+        ]
+      },
+      {
+        name: "Hậu quả Chiến tranh lạnh",
+        points: 5,
+        keywordGroups: [
+          ["cang thang"],
+          ["nguy co chien tranh"],
+          ["chien tranh cuc bo"],
+          ["hai phe", "chia re the gioi"],
+          ["xung dot"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Biểu hiện sự khủng hoảng",
+        points: 5,
+        keywordGroups: [
+          ["kinh te tri tre", "tri tre"],
+          ["nong nghiep sa sut"],
+          ["hang hoa", "luong thuc khan hiem"],
+          ["thieu dan chu", "quan lieu"],
+          ["tham nhung", "vi pham phap che"]
+        ]
+      },
+      {
+        name: "Nguyên nhân sụp đổ",
+        points: 5,
+        keywordGroups: [
+          ["cham doi moi", "doi moi"],
+          ["khong tao dong luc"],
+          ["dan chu bi han che"],
+          ["bat dong noi bo"],
+          ["duong loi thieu nhat quan", "mat doan ket"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Ý nghĩa lịch sử",
+        points: 5,
+        keywordGroups: [
+          ["cham dut ach thong tri"],
+          ["thuc dan phap", "phat xit nhat"],
+          ["lat do che do quan chu"],
+          ["doc lap", "tu do"],
+          ["lao", "campuchia", "co vu cac dan toc"]
+        ]
+      },
+      {
+        name: "Vai trò của Đảng",
+        points: 5,
+        keywordGroups: [
+          ["chuan bi luc luong"],
+          ["ren luyen quan chung"],
+          ["duong loi dung dan"],
+          ["tap hop nhan dan"],
+          ["chop thoi co", "gianh chinh quyen"]
+        ]
+      }
+    ]
+  ]);
+
+  // ĐỊA LÍ 9
+  addRubric("geography9", [
+    [
+      {
+        name: "Công nghiệp chế biến thực phẩm",
+        points: 5,
+        keywordGroups: [
+          ["ti trong cao"],
+          ["che bien", "che tao"],
+          ["cong nghe hien dai"],
+          ["phan bo rong"],
+          ["ha noi", "hai phong", "da nang", "dong nai", "thanh pho ho chi minh"]
+        ]
+      },
+      {
+        name: "Công nghiệp điện tử, máy vi tính",
+        points: 5,
+        keywordGroups: [
+          ["cong nghe cao"],
+          ["ai", "tri tue nhan tao"],
+          ["du lieu lon"],
+          ["tu dong hoa"],
+          ["bac ninh", "thai nguyen", "ha noi", "thanh pho ho chi minh"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Sử dụng tài nguyên hiệu quả",
+        points: 3,
+        keywordGroups: [
+          ["tai su dung chat thai"],
+          ["tiet kiem tai nguyen"],
+          ["tiet kiem nang luong"]
+        ]
+      },
+      {
+        name: "Bảo vệ môi trường",
+        points: 4,
+        keywordGroups: [
+          ["han che o nhiem"],
+          ["giam phat thai"],
+          ["khi nha kinh"],
+          ["bien doi khi hau"]
+        ]
+      },
+      {
+        name: "Ý nghĩa đối với con người và sản xuất",
+        points: 3,
+        keywordGroups: [
+          ["bao ve suc khoe"],
+          ["san pham an toan"],
+          ["phat trien ben vung"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Thế mạnh về địa hình",
+        points: 5,
+        keywordGroups: [
+          ["mien nui", "lam nghiep"],
+          ["dat feralit", "cay cong nghiep"],
+          ["cay an qua"],
+          ["chan nuoi gia suc lon"],
+          ["karst", "du lich"]
+        ]
+      },
+      {
+        name: "Thế mạnh về khí hậu",
+        points: 5,
+        keywordGroups: [
+          ["mua dong lanh"],
+          ["phan hoa theo do cao"],
+          ["can nhiet", "on doi"],
+          ["che", "duoc lieu", "dao", "le", "man"],
+          ["rau", "hoa", "du lich"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Thành phần dân tộc",
+        points: 4,
+        keywordGroups: [
+          ["da dang"],
+          ["kinh", "tay", "nung", "thai"],
+          ["muong", "dao", "mong"],
+          ["dan toc thieu so"]
+        ]
+      },
+      {
+        name: "Phân bố dân cư",
+        points: 3,
+        keywordGroups: [
+          ["phan bo xen ke"],
+          ["cu tru tuong doi tap trung"],
+          ["tren 50%"]
+        ]
+      },
+      {
+        name: "Văn hóa",
+        points: 3,
+        keywordGroups: [
+          ["van hoa phong phu"],
+          ["phong tuc"],
+          ["ban sac"]
+        ]
+      }
+    ]
+  ]);
+
+  // KHOA HỌC TỰ NHIÊN 9
+  addRubric("khtn9", [
+    [
+      {
+        name: "Điện trở tương đương",
+        points: 2,
+        keywordGroups: [
+          ["rtd", "100"]
+        ]
+      },
+      {
+        name: "Cường độ dòng điện",
+        points: 3,
+        keywordGroups: [
+          ["i", "0,24", "0.24"]
+        ]
+      },
+      {
+        name: "Công suất",
+        points: 2,
+        keywordGroups: [
+          ["p", "5,76", "5.76"]
+        ]
+      },
+      {
+        name: "Điện năng tiêu thụ",
+        points: 3,
+        keywordGroups: [
+          ["3456", "3 456"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Điện trở tương đương",
+        points: 3,
+        keywordGroups: [
+          ["rtd", "6"]
+        ]
+      },
+      {
+        name: "Cường độ dòng điện",
+        points: 3,
+        keywordGroups: [
+          ["i1", "0,8"],
+          ["i2", "1,2"],
+          ["i", "2"]
+        ]
+      },
+      {
+        name: "Công suất và điện năng",
+        points: 4,
+        keywordGroups: [
+          ["24 w", "24"],
+          ["7200", "7 200"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Cường độ dòng điện và hiệu điện thế",
+        points: 4,
+        keywordGroups: [
+          ["1,5"],
+          ["45 v", "45"]
+        ]
+      },
+      {
+        name: "Điện trở mới",
+        points: 3,
+        keywordGroups: [
+          ["0,75"],
+          ["60"],
+          ["30"]
+        ]
+      },
+      {
+        name: "Công suất và điện năng",
+        points: 3,
+        keywordGroups: [
+          ["67,5"],
+          ["12150", "12 150"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Thí nghiệm với oxygen",
+        points: 2,
+        keywordGroups: [
+          ["sat chay sang"],
+          ["fe3o4", "3fe", "2o2"]
+        ]
+      },
+      {
+        name: "Thí nghiệm với chlorine",
+        points: 2,
+        keywordGroups: [
+          ["khoi nau do"],
+          ["fecl3", "2fe", "3cl2"]
+        ]
+      },
+      {
+        name: "Sắt tác dụng với hydrochloric acid",
+        points: 2,
+        keywordGroups: [
+          ["sat tan"],
+          ["fecl2", "h2"]
+        ]
+      },
+      {
+        name: "Sodium tác dụng với nước",
+        points: 2,
+        keywordGroups: [
+          ["dung dich hong"],
+          ["naoh", "h2"]
+        ]
+      },
+      {
+        name: "Các phản ứng thế",
+        points: 2,
+        keywordGroups: [
+          ["ag", "agno3"],
+          ["cuso4", "cu"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Tính số mol hydrogen",
+        points: 2,
+        keywordGroups: [
+          ["0,1"]
+        ]
+      },
+      {
+        name: "Tính khối lượng sắt",
+        points: 3,
+        keywordGroups: [
+          ["5,6"]
+        ]
+      },
+      {
+        name: "Tính khối lượng bạc",
+        points: 2,
+        keywordGroups: [
+          ["4,4"]
+        ]
+      },
+      {
+        name: "Tính thể tích hydrochloric acid",
+        points: 3,
+        keywordGroups: [
+          ["0,2"],
+          ["100 ml", "100"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Tính số mol hydrogen",
+        points: 2,
+        keywordGroups: [
+          ["0,2"]
+        ]
+      },
+      {
+        name: "Tính khối lượng magnesium",
+        points: 3,
+        keywordGroups: [
+          ["4,8"]
+        ]
+      },
+      {
+        name: "Tính khối lượng copper",
+        points: 2,
+        keywordGroups: [
+          ["4,2"]
+        ]
+      },
+      {
+        name: "Tính thể tích sulfuric acid",
+        points: 3,
+        keywordGroups: [
+          ["0,1"],
+          ["100 ml", "100"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Tính khối lượng copper",
+        points: 3,
+        keywordGroups: [
+          ["3,2"]
+        ]
+      },
+      {
+        name: "Tính khối lượng aluminium",
+        points: 3,
+        keywordGroups: [
+          ["1,8"]
+        ]
+      },
+      {
+        name: "Tính số mol aluminium và hydrochloric acid",
+        points: 2,
+        keywordGroups: [
+          ["1/15"],
+          ["0,2"]
+        ]
+      },
+      {
+        name: "Tính thể tích hydrochloric acid",
+        points: 2,
+        keywordGroups: [
+          ["100 ml", "100"]
+        ]
+      }
+    ],
+    [
+      {
+        name: "Điều chế aluminium",
+        points: 3,
+        keywordGroups: [
+          ["al2o3"],
+          ["dien phan nong chay"],
+          ["criolit", "al"]
+        ]
+      },
+      {
+        name: "Điều chế iron",
+        points: 3,
+        keywordGroups: [
+          ["fe2o3"],
+          ["co"],
+          ["fe"]
+        ]
+      },
+      {
+        name: "Điều chế zinc",
+        points: 4,
+        keywordGroups: [
+          ["zns"],
+          ["zno"],
+          ["oxygen", "o2"],
+          ["carbon", "c", "zn"]
+        ]
+      }
+    ]
+  ]);
+
+  console.log("Study Studio: Đã bổ sung rubric cho bài tự luận.");
+})();

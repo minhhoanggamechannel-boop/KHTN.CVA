@@ -1,9 +1,11 @@
 
 /* =========================================================
    STUDY STUDIO — STUDENT EXAMS
-   Version 1.0
-   Tải đề đã xuất bản từ Firestore examSets
-   Lưu bài làm vào attempts
+   Version 2.0
+   Tích hợp đề Admin trực tiếp vào ngân hàng đề từng môn
+   Firestore:
+   - examSets: đề đã xuất bản
+   - attempts: bài làm học sinh
    Không tải examAnswerKeys về máy học sinh
 ========================================================= */
 
@@ -25,8 +27,14 @@
     vietnamese4: { grade: "4", label: "Tiếng Việt 4" },
     english4: { grade: "4", label: "Tiếng Anh 4" },
     science4: { grade: "4", label: "Khoa học 4" },
-    historyGeography4: { grade: "4", label: "Lịch sử và Địa lí 4" },
-    khtn9: { grade: "9", label: "Khoa học tự nhiên 9" },
+    historyGeography4: {
+      grade: "4",
+      label: "Lịch sử và Địa lí 4"
+    },
+    khtn9: {
+      grade: "9",
+      label: "Khoa học tự nhiên 9"
+    },
     history9: { grade: "9", label: "Lịch sử 9" },
     geography9: { grade: "9", label: "Địa lí 9" }
   };
@@ -48,384 +56,502 @@
     })[char]);
 
   let selectedExam = null;
-  let examAnswers = {};
-  let loading = false;
   let submitting = false;
+  let loadVersion = 0;
 
   function addStyles() {
     if ($("ssStudentExamStyles")) return;
 
     const style = document.createElement("style");
     style.id = "ssStudentExamStyles";
+
     style.textContent = `
-      .ss-student-exam-btn {
-        border:0;border-radius:15px;padding:13px 18px;
-        background:linear-gradient(135deg,#8b5cf6,#10b981);
-        color:white;font-weight:800;cursor:pointer;
-        box-shadow:0 7px 20px #8b5cf633;
+      .ss-published-section {
+        margin: 22px 0;
+        padding: 18px;
+        border: 1px solid #ddd6fe;
+        border-radius: 20px;
+        background: linear-gradient(135deg,#faf8ff,#f0fdfa);
       }
 
-      .ss-student-exam-card {
-        background:white;border:1px solid #e9e5f5;
-        border-radius:17px;padding:17px;margin:12px 0;
+      .ss-published-card {
+        background: white;
+        border: 1px solid #e9e5f5;
+        border-radius: 15px;
+        padding: 16px;
+        margin-top: 12px;
       }
 
-      .ss-student-exam-question {
-        background:white;border:1px solid #e9e5f5;
-        border-radius:17px;padding:17px;margin:14px 0;
+      .ss-published-btn {
+        border: 0;
+        border-radius: 12px;
+        padding: 11px 16px;
+        background: #7c3aed;
+        color: white;
+        font-weight: 800;
+        cursor: pointer;
       }
 
-      .ss-student-exam-option {
-        display:flex;gap:10px;align-items:flex-start;
-        padding:11px;border:1px solid #e9e5f5;
-        border-radius:12px;margin:8px 0;cursor:pointer;
+      .ss-published-btn:disabled {
+        opacity: .55;
+        cursor: not-allowed;
       }
 
-      .ss-student-exam-option:has(input:checked) {
-        background:#f3f0ff;border-color:#8b5cf6;
+      .ss-exam-question {
+        background: white;
+        border: 1px solid #e9e5f5;
+        border-radius: 16px;
+        padding: 16px;
+        margin: 14px 0;
       }
 
-      .ss-student-exam-input {
-        width:100%;border:1px solid #ddd6fe;
-        border-radius:12px;padding:11px;margin-top:8px;
-        outline:none;font:inherit;
+      .ss-exam-option {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 11px;
+        border: 1px solid #e9e5f5;
+        border-radius: 12px;
+        margin: 8px 0;
+        cursor: pointer;
       }
 
-      .ss-student-exam-input:focus {
-        border-color:#8b5cf6;
-        box-shadow:0 0 0 3px #8b5cf622;
+      .ss-exam-option:has(input:checked) {
+        background: #f3f0ff;
+        border-color: #8b5cf6;
       }
 
-      .ss-student-exam-submit {
-        background:#7c3aed;color:white;border:0;
-        padding:13px 20px;border-radius:13px;
-        font-weight:800;cursor:pointer;
+      .ss-exam-input {
+        width: 100%;
+        border: 1px solid #ddd6fe;
+        border-radius: 12px;
+        padding: 12px;
+        margin-top: 8px;
+        outline: none;
+        font: inherit;
+      }
+
+      .ss-exam-input:focus {
+        border-color: #8b5cf6;
+        box-shadow: 0 0 0 3px #8b5cf622;
+      }
+
+      .ss-exam-back {
+        background: #f1f5f9;
+        color: #475569;
+        border: 0;
+        border-radius: 12px;
+        padding: 11px 16px;
+        font-weight: 700;
+        cursor: pointer;
       }
     `;
+
     document.head.appendChild(style);
   }
 
-  function getCurrentSubject() {
-    // KHTN 9
-    if (!$("subjectApp")?.classList.contains("hidden")) {
-      return { grade: "9", subject: "khtn9" };
+  /* =====================================================
+     1. TẢI ĐỀ VÀO NGÂN HÀNG ĐỀ CỦA MÔN HIỆN TẠI
+  ===================================================== */
+
+  async function loadIntoBank(subject) {
+    const container = $("bankContent");
+    if (!container) return;
+
+    const current = SUBJECTS[subject];
+
+    if (!current) return;
+
+    addStyles();
+
+    const version = ++loadVersion;
+
+    // Không tạo thêm khu vực nếu đã có.
+    let section = $("ssPublishedExamSection");
+
+    if (!section) {
+      section = document.createElement("section");
+      section.id = "ssPublishedExamSection";
+      section.className = "ss-published-section";
+
+      container.appendChild(section);
     }
 
-    // Lịch sử / Địa lí 9
-    if (!$("socialStudiesApp")?.classList.contains("hidden")) {
-      const name = $("socialSubjectName")?.textContent || "";
-
-      if (name.includes("Lịch sử")) {
-        return { grade: "9", subject: "history9" };
-      }
-
-      if (name.includes("Địa lí")) {
-        return { grade: "9", subject: "geography9" };
-      }
-
-      return null;
-    }
-
-    // Các môn lớp 4
-    if (!$("comingSoon")?.classList.contains("hidden")) {
-      const name = $("comingTitle")?.textContent || "";
-
-      const match = Object.entries(SUBJECTS).find(([, item]) =>
-        item.grade === "4" && name.includes(item.label)
-      );
-
-      if (match) {
-        return { grade: "4", subject: match[0] };
-      }
-    }
-
-    return null;
-  }
-
-  function addStudentButtons() {
-    const targets = [
-      { id: "subjectApp", key: "khtn9" },
-      { id: "socialStudiesApp", key: "social" },
-      { id: "comingSoon", key: "grade4" }
-    ];
-
-    targets.forEach(target => {
-      const section = $(target.id);
-      if (!section || section.querySelector(".ss-open-published-exams")) return;
-
-      const button = document.createElement("button");
-      button.className =
-        "ss-student-exam-btn ss-open-published-exams";
-      button.textContent = "📋 Đề thi Admin đã xuất bản";
-
-      button.style.margin = "12px 0";
-      button.addEventListener("click", openPublishedExams);
-
-      const container = section.querySelector("main") ||
-        section.querySelector(".max-w-6xl") ||
-        section.querySelector(".max-w-5xl") ||
-        section;
-
-      container.appendChild(button);
-    });
-  }
-
-  async function openPublishedExams() {
-    const current = getCurrentSubject();
-
-    if (!current) {
-      alert("Hãy chọn môn học hoặc phân môn trước.");
-      return;
-    }
-
-    if (!$("bankLayer") || !$("bankContent")) {
-      alert("Không tìm thấy khu vực hiển thị đề thi.");
-      return;
-    }
-
-    $("bankTitle").textContent = "Đề thi đã xuất bản";
-    $("bankLayer").classList.remove("hidden");
-    $("bankContent").innerHTML = `
-      <div class="text-center p-8 text-slate-500">
-        Đang tải danh sách đề thi...
+    section.innerHTML = `
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">📋</span>
+        <div>
+          <h3 class="font-extrabold text-lg text-slate-800">
+            Đề kiểm tra do giáo viên tạo
+          </h3>
+          <p class="text-xs text-slate-500">
+            Đề dành riêng cho ${escapeHTML(current.label)}
+          </p>
+        </div>
       </div>
-    `;
 
-    if (loading) return;
-    loading = true;
+      <p class="text-sm text-slate-500 mt-3">
+        Đang tải đề thi...
+      </p>
+    `;
 
     try {
       const snapshot = await db.collection("examSets")
         .where("grade", "==", current.grade)
-        .where("subject", "==", current.subject)
+        .where("subject", "==", subject)
         .where("status", "==", "published")
         .get();
 
-      const list = snapshot.docs.map(doc => ({
+      // Bỏ qua kết quả cũ nếu học sinh đã chuyển môn.
+      if (version !== loadVersion) return;
+
+      const exams = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
       }));
 
-      renderExamList(list, current);
+      renderExamList(exams, current, section);
+
     } catch (error) {
       console.error("Student Exams:", error);
 
-      $("bankContent").innerHTML = `
-        <div class="ss-student-exam-card">
-          <b class="text-rose-600">Không tải được đề thi.</b>
-          <p class="text-sm text-slate-500 mt-2">
-            ${escapeHTML(error.message)}
-          </p>
-          <p class="text-xs text-slate-400 mt-2">
-            Hãy kiểm tra Firestore Rules và chỉ mục truy vấn nếu được yêu cầu.
-          </p>
-        </div>
+      if (version !== loadVersion) return;
+
+      section.innerHTML = `
+        <h3 class="font-extrabold text-lg">
+          📋 Đề kiểm tra do giáo viên tạo
+        </h3>
+
+        <p class="text-sm text-rose-600 mt-3">
+          Không tải được đề thi: ${escapeHTML(error.message)}
+        </p>
+
+        <p class="text-xs text-slate-500 mt-2">
+          Kiểm tra Firestore Rules và chỉ mục truy vấn nếu Firebase yêu cầu.
+        </p>
       `;
-    } finally {
-      loading = false;
     }
   }
 
-  function renderExamList(list, current) {
-    if (!list.length) {
-      $("bankContent").innerHTML = `
-        <div class="ss-student-exam-card text-center">
-          <div class="text-4xl mb-3">📚</div>
-          <b>Chưa có đề thi được xuất bản</b>
-          <p class="text-sm text-slate-500 mt-2">
-            Admin chưa đăng đề cho môn học này.
-          </p>
+  function renderExamList(exams, current, section) {
+    if (!exams.length) {
+      section.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">📋</span>
+          <h3 class="font-extrabold text-lg">
+            Đề kiểm tra do giáo viên tạo
+          </h3>
         </div>
+
+        <p class="text-sm text-slate-500 mt-3">
+          Hiện chưa có đề được xuất bản cho ${escapeHTML(current.label)}.
+        </p>
       `;
+
       return;
     }
 
-    $("bankContent").innerHTML = `
-      <div class="mb-4 text-sm text-slate-500">
-        ${escapeHTML(SUBJECTS[current.subject]?.label || current.subject)}
-        • Lớp ${current.grade}
-        • ${list.length} đề thi
+    section.innerHTML = `
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h3 class="font-extrabold text-lg">
+            📋 Đề kiểm tra do giáo viên tạo
+          </h3>
+          <p class="text-xs text-slate-500 mt-1">
+            ${exams.length} đề đã xuất bản
+          </p>
+        </div>
+
+        <span class="text-xs font-bold text-violet-700 bg-violet-100 rounded-full px-3 py-2">
+          ${escapeHTML(current.label)}
+        </span>
       </div>
 
-      ${list.map(exam => `
-        <div class="ss-student-exam-card">
-          <h3 class="font-extrabold text-lg">
-            ${escapeHTML(exam.title)}
-          </h3>
-          <p class="text-sm text-slate-500 mt-2">
-            ${(exam.questions || []).length} câu hỏi
-          </p>
-          <button class="ss-student-exam-btn mt-4"
-            data-start-exam="${escapeHTML(exam.id)}">
+      ${exams.map((exam, index) => `
+        <article class="ss-published-card">
+          <div class="flex justify-between items-start gap-3">
+            <div>
+              <h4 class="font-extrabold text-slate-800">
+                ${index + 1}. ${escapeHTML(exam.title || "Đề kiểm tra")}
+              </h4>
+
+              <p class="text-xs text-slate-500 mt-2">
+                ${Array.isArray(exam.questions) ? exam.questions.length : 0} câu hỏi
+                • Lớp ${escapeHTML(exam.grade)}
+              </p>
+            </div>
+
+            <span class="text-xs text-emerald-700 bg-emerald-50 rounded-full px-2 py-1">
+              Đã xuất bản
+            </span>
+          </div>
+
+          <button
+            type="button"
+            class="ss-published-btn mt-4"
+            data-exam-index="${index}"
+          >
             Bắt đầu làm bài →
           </button>
-        </div>
+        </article>
       `).join("")}
     `;
 
-    $("bankContent").querySelectorAll("[data-start-exam]")
+    section.querySelectorAll("[data-exam-index]")
       .forEach(button => {
         button.addEventListener("click", () => {
-          const exam = list.find(item => item.id === button.dataset.startExam);
+          const index = Number(button.dataset.examIndex);
+          const exam = exams[index];
+
           if (exam) startExam(exam);
         });
       });
   }
 
+  /* =====================================================
+     2. HIỂN THỊ ĐỀ THI
+  ===================================================== */
+
   function startExam(exam) {
-    selectedExam = exam;
-    examAnswers = {};
-
-    const questions = Array.isArray(exam.questions)
-      ? exam.questions : [];
-
-    if (!questions.length) {
+    if (!Array.isArray(exam.questions) || !exam.questions.length) {
       alert("Đề thi này chưa có câu hỏi.");
       return;
     }
 
-    $("bankTitle").textContent = exam.title || "Làm bài kiểm tra";
+    selectedExam = exam;
 
-    $("bankContent").innerHTML = `
-      <div class="ss-student-exam-card">
-        <h3 class="font-extrabold text-xl">
-          ${escapeHTML(exam.title)}
+    const content = $("bankContent");
+    if (!content) return;
+
+    if ($("bankTitle")) {
+      $("bankTitle").textContent = exam.title || "Làm bài kiểm tra";
+    }
+
+    content.innerHTML = `
+      <div class="ss-published-card">
+        <button type="button" id="ssExamBack" class="ss-exam-back">
+          ← Quay lại ngân hàng đề
+        </button>
+
+        <h3 class="font-extrabold text-xl mt-4">
+          ${escapeHTML(exam.title || "Đề kiểm tra")}
         </h3>
+
         <p class="text-sm text-slate-500 mt-2">
           ${escapeHTML(SUBJECTS[exam.subject]?.label || exam.subject)}
           • Lớp ${escapeHTML(exam.grade)}
         </p>
-        <p class="text-sm text-slate-500 mt-2">
-          Tổng số câu: ${questions.length}
+
+        <p class="text-sm text-slate-500 mt-1">
+          Tổng số câu: ${exam.questions.length}
         </p>
       </div>
 
       <form id="ssStudentExamForm">
-        ${questions.map((q, index) =>
-          renderQuestion(q, index)
+        ${exam.questions.map((question, index) =>
+          renderQuestion(question, index)
         ).join("")}
 
-        <div class="ss-student-exam-card">
-          <button type="submit" class="ss-student-exam-submit"
-            id="ssStudentSubmit">
+        <div class="ss-published-card">
+          <button
+            type="submit"
+            id="ssStudentSubmit"
+            class="ss-published-btn w-full"
+          >
             Nộp bài
           </button>
+
           <p class="text-xs text-slate-500 mt-3">
+            Hãy kiểm tra bài làm trước khi nộp.
             Sau khi nộp, bài làm sẽ được lưu để chờ chấm.
           </p>
         </div>
       </form>
     `;
 
-    $("ssStudentExamForm").addEventListener("submit", submitExam);
+    $("ssExamBack").addEventListener("click", backToBank);
+
+    $("ssStudentExamForm").addEventListener(
+      "submit",
+      submitExam
+    );
+
+    content.scrollTop = 0;
   }
 
   function renderQuestion(q, index) {
-    const id = escapeHTML(q.id);
-    const number = index + 1;
-
+    const id = escapeHTML(q.id ?? `q${index + 1}`);
+    const type = q.type;
     let body = "";
 
-    if (q.type === "mcq") {
-      body = (q.options || []).map((option, i) => {
-        const letter = ["A", "B", "C", "D"][i] || String(i + 1);
+    if (type === "mcq") {
+      const options = Array.isArray(q.options) ? q.options : [];
+
+      body = options.map((option, i) => {
+        const letter = String.fromCharCode(65 + i);
+
+        // Hỗ trợ cả options dạng chuỗi và dạng object.
+        const optionText = typeof option === "object"
+          ? option.text ?? option.label ?? ""
+          : option;
 
         return `
-          <label class="ss-student-exam-option">
-            <input type="radio" name="answer_${id}"
-              value="${letter}">
+          <label class="ss-exam-option">
+            <input
+              type="radio"
+              name="answer_${id}"
+              value="${letter}"
+            >
             <span>
-              <b>${letter}.</b> ${escapeHTML(option)}
+              <b>${letter}.</b>
+              ${escapeHTML(optionText)}
             </span>
           </label>
         `;
       }).join("");
     }
 
-    if (q.type === "tf") {
-      body = (q.statements || []).map(statement => `
-        <div class="ss-student-exam-card">
-          <p>
-            <b>${escapeHTML(statement.id)}.</b>
-            ${escapeHTML(statement.text)}
-          </p>
-          <div class="flex gap-5 mt-3">
-            <label>
-              <input type="radio"
-                name="answer_${id}_${escapeHTML(statement.id)}"
-                value="true"> Đúng
-            </label>
-            <label>
-              <input type="radio"
-                name="answer_${id}_${escapeHTML(statement.id)}"
-                value="false"> Sai
-            </label>
+    else if (type === "tf") {
+      body = (q.statements || []).map((statement, i) => {
+        const statementId = typeof statement === "object"
+          ? statement.id ?? String.fromCharCode(97 + i)
+          : String.fromCharCode(97 + i);
+
+        const statementText = typeof statement === "object"
+          ? statement.text ?? ""
+          : statement;
+
+        const safeStatementId = escapeHTML(statementId);
+
+        return `
+          <div class="ss-published-card">
+            <p class="text-sm leading-6">
+              <b>${escapeHTML(statementId)}.</b>
+              ${escapeHTML(statementText)}
+            </p>
+
+            <div class="flex gap-5 mt-3 text-sm">
+              <label>
+                <input
+                  type="radio"
+                  name="answer_${id}_${safeStatementId}"
+                  value="true"
+                >
+                Đúng
+              </label>
+
+              <label>
+                <input
+                  type="radio"
+                  name="answer_${id}_${safeStatementId}"
+                  value="false"
+                >
+                Sai
+              </label>
+            </div>
           </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
-    if (q.type === "short") {
+    else if (type === "short") {
       body = `
-        <input class="ss-student-exam-input"
+        <input
+          class="ss-exam-input"
           name="answer_${id}"
-          placeholder="Nhập câu trả lời ngắn">
+          placeholder="Nhập câu trả lời của em"
+        >
       `;
     }
 
-    if (q.type === "essay") {
+    else if (type === "essay") {
       body = `
-        <textarea class="ss-student-exam-input"
-          name="answer_${id}" rows="6"
-          placeholder="Nhập bài làm của em..."></textarea>
+        <textarea
+          class="ss-exam-input"
+          name="answer_${id}"
+          rows="7"
+          placeholder="Nhập bài làm của em..."
+        ></textarea>
+      `;
+    }
+
+    else {
+      body = `
+        <p class="text-sm text-rose-600">
+          Dạng câu hỏi chưa được hỗ trợ: ${escapeHTML(type)}
+        </p>
       `;
     }
 
     return `
-      <article class="ss-student-exam-question">
+      <article class="ss-exam-question">
         <div class="flex justify-between gap-3">
-          <b>Câu ${number}</b>
-          <span class="text-xs text-violet-600 font-bold">
-            ${escapeHTML(TYPES[q.type] || "Câu hỏi")}
-            • ${escapeHTML(q.points || 0)} điểm
+          <b>Câu ${index + 1}</b>
+
+          <span class="text-xs font-bold text-violet-600">
+            ${escapeHTML(TYPES[type] || "Câu hỏi")}
+            • ${escapeHTML(q.points ?? 0)} điểm
           </span>
         </div>
+
         <p class="mt-3 leading-7">
-          ${escapeHTML(q.prompt)}
+          ${escapeHTML(q.prompt ?? q.q ?? q.question ?? "")}
         </p>
-        <div class="mt-3">${body}</div>
+
+        <div class="mt-3">
+          ${body}
+        </div>
       </article>
     `;
   }
 
-  function collectAnswers() {
+  /* =====================================================
+     3. THU THẬP BÀI LÀM
+  ===================================================== */
+
+  function getFieldValue(form, name) {
+    const fields = form.elements.namedItem(name);
+
+    if (!fields) return "";
+
+    if (fields instanceof RadioNodeList) {
+      return fields.value || "";
+    }
+
+    return fields.value || "";
+  }
+
+  function collectAnswers(form) {
     const result = {};
 
-    for (const q of selectedExam.questions || []) {
-      const id = String(q.id);
+    for (let index = 0; index < selectedExam.questions.length; index++) {
+      const q = selectedExam.questions[index];
+      const id = String(q.id ?? `q${index + 1}`);
 
-      if (q.type === "mcq" || q.type === "short" || q.type === "essay") {
-        const field = document.querySelector(
-          `[name="answer_${CSS.escape(id)}"]`
-        );
-
-        result[id] = field
-          ? field.value.trim()
-          : "";
+      if (
+        q.type === "mcq" ||
+        q.type === "short" ||
+        q.type === "essay"
+      ) {
+        result[id] = getFieldValue(form, `answer_${id}`).trim();
       }
 
-      if (q.type === "tf") {
+      else if (q.type === "tf") {
         const statements = {};
 
-        (q.statements || []).forEach(statement => {
-          const name = `answer_${id}_${statement.id}`;
-          const selected = document.querySelector(
-            `[name="${CSS.escape(name)}"]:checked`
+        (q.statements || []).forEach((statement, i) => {
+          const statementId = typeof statement === "object"
+            ? statement.id ?? String.fromCharCode(97 + i)
+            : String.fromCharCode(97 + i);
+
+          const value = getFieldValue(
+            form,
+            `answer_${id}_${statementId}`
           );
 
-          statements[statement.id] = selected
-            ? selected.value === "true"
-            : null;
+          statements[statementId] = value === ""
+            ? null
+            : value === "true";
         });
 
         result[id] = statements;
@@ -434,6 +560,10 @@
 
     return result;
   }
+
+  /* =====================================================
+     4. NỘP BÀI
+  ===================================================== */
 
   async function submitExam(event) {
     event.preventDefault();
@@ -449,16 +579,20 @@
 
     if (!confirm("Em chắc chắn muốn nộp bài?")) return;
 
+    const form = $("ssStudentExamForm");
+    const button = $("ssStudentSubmit");
+
+    if (!form) return;
+
     submitting = true;
 
-    const button = $("ssStudentSubmit");
     if (button) {
       button.disabled = true;
       button.textContent = "Đang nộp bài...";
     }
 
     try {
-      const answers = collectAnswers();
+      const answers = collectAnswers(form);
 
       const attempt = {
         examId: selectedExam.id,
@@ -469,32 +603,42 @@
         answers,
         status: "submitted",
         score: null,
-        submittedAt: firebase.firestore.FieldValue.serverTimestamp()
+        submittedAt:
+          firebase.firestore.FieldValue.serverTimestamp()
       };
 
       await db.collection("attempts").add(attempt);
 
+      selectedExam = null;
+
       $("bankContent").innerHTML = `
-        <div class="ss-student-exam-card text-center">
+        <div class="ss-published-card text-center">
           <div class="text-5xl mb-3">🎉</div>
+
           <h3 class="font-extrabold text-xl text-emerald-600">
             Nộp bài thành công!
           </h3>
+
           <p class="text-sm text-slate-500 mt-3">
-            Bài làm đã được lưu. Kết quả sẽ được cập nhật sau khi chấm.
+            Bài làm đã được lưu.
+            Kết quả sẽ được cập nhật sau khi chấm.
           </p>
-          <button class="ss-student-exam-btn mt-5"
-            onclick="StudentExams.openPublishedExams()">
-            Quay lại danh sách đề
+
+          <button
+            type="button"
+            id="ssReturnToBank"
+            class="ss-published-btn mt-5"
+          >
+            Quay lại ngân hàng đề
           </button>
         </div>
       `;
 
-      selectedExam = null;
-      examAnswers = {};
+      $("ssReturnToBank").addEventListener("click", backToBank);
 
     } catch (error) {
       console.error("Nộp bài thất bại:", error);
+
       alert("Không thể nộp bài: " + error.message);
 
       if (button) {
@@ -506,36 +650,34 @@
     }
   }
 
-  function init() {
-    addStyles();
-    addStudentButtons();
+  /* =====================================================
+     5. QUAY LẠI NGÂN HÀNG ĐỀ
+  ===================================================== */
 
-    // Các trang môn học có thể được mở sau khi khởi động app.js.
-    const observer = new MutationObserver(() => addStudentButtons());
+  function backToBank() {
+    selectedExam = null;
 
-    ["subjectApp", "socialStudiesApp", "comingSoon"].forEach(id => {
-      const section = $(id);
-      if (section) {
-        observer.observe(section, {
-          attributes: true,
-          attributeFilter: ["class"],
-          childList: true,
-          subtree: true
-        });
-      }
-    });
-
-    console.log("Study Studio: Student Exams ready.");
+    if (typeof window.openBank === "function") {
+      window.openBank(
+        window.currentSubject || "khtn9",
+        window.bankMode || "mcq"
+      );
+    } else {
+      console.error("Không tìm thấy hàm openBank trong app.js.");
+    }
   }
 
+  /* =====================================================
+     6. KHỞI ĐỘNG
+  ===================================================== */
+
+  addStyles();
+
   window.StudentExams = {
-    openPublishedExams,
+    loadIntoBank,
     startExam
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  console.log("Study Studio: Student Exams v2.0 ready.");
+
 })();

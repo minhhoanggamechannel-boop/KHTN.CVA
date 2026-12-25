@@ -1130,6 +1130,11 @@ function renderBank() {
   }
 
   container.innerHTML = html;
+
+  // Tải đề Admin ngay bên trong ngân hàng đề hiện tại.
+  if (window.StudentExams) {
+    window.StudentExams.loadIntoBank(currentSubject);
+  }
 }
 
 /* =========================================================

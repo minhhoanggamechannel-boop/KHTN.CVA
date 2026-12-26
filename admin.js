@@ -316,41 +316,51 @@
     });
   }
 
-function openPanel() {
-  if (!isAdmin || !currentUser) {
-    console.warn("Study Admin: Người dùng chưa được xác thực quyền Admin.");
-    return;
-  }
+  function openPanel() {
+    if (!isAdmin || !currentUser) {
+      notify("Tài khoản không có quyền quản trị.", "error");
+      return;
+    }
 
-  createPanel();
+    createPanel();
 
-  const panel = $("ssAdminPanel");
-  if (!panel) {
-    console.error("Không tìm thấy ssAdminPanel");
-    return;
-  }
+    $("ssAdminPanel").style.display = "block";
 
-  panel.style.display = "block";
-
-  try {
     renderDashboard();
-    console.log("Study Admin: Dashboard rendered.");
-  } catch (error) {
-    console.error("Study Admin Dashboard Error:", error);
+    loadExams();
+  }
 
-    const dashboard = $("ssAdminDashboard");
-    if (dashboard) {
-      dashboard.innerHTML = `
-        <div style="padding:20px;color:#dc2626;background:#fee2e2;border-radius:12px">
-          <h3>Lỗi tải bảng quản trị</h3>
-          <pre style="white-space:pre-wrap">${String(error.message)}</pre>
-        </div>
-      `;
+  function closePanel() {
+    const panel = $("ssAdminPanel");
+
+    if (panel) {
+      panel.style.display = "none";
     }
   }
 
-  loadExams();
-}
+  function showMessage(message, type = "info") {
+    const element = $("ssAdminMessage");
+
+    if (!element) return;
+
+    const colors = {
+      info: "#dbeafe",
+      success: "#dcfce7",
+      error: "#fee2e2",
+      warning: "#fef3c7"
+    };
+
+    element.innerHTML = `
+      <div style="
+        padding:12px 15px;
+        border-radius:12px;
+        background:${colors[type] || colors.info};
+        color:#1e293b;
+      ">
+        ${escapeHTML(message)}
+      </div>
+    `;
+  }
 
   /* =======================================================
      7. DASHBOARD

@@ -1,7 +1,7 @@
 
 /* =========================================================
    STUDY STUDIO — ADMIN DASHBOARD
-   ADMIN.JS — REBUILT VERSION 4.0
+   ADMIN.JS — COMPLETE REBUILT VERSION 5.0
 
    Firebase Collections:
    - admins
@@ -14,36 +14,37 @@
    - MCQ / True-False / Short Answer / Essay
    - Separate answer keys and rubrics
    - Firestore batch writes
-   - JSON backup import / export
-   - Print exam and answer key
-   - Safe question editing
+   - JSON import / export
+   - Print exams and answer keys
 ========================================================= */
 
 (() => {
   "use strict";
 
   /* =======================================================
-     1. FIREBASE CONFIGURATION
+     1. FIREBASE
   ======================================================= */
 
   const db = window.studyDB;
   const auth = window.studyAuth;
 
+  const ADMIN_COLLECTION = "admins";
   const EXAM_COLLECTION = "examSets";
   const KEY_COLLECTION = "examAnswerKeys";
-  const ADMIN_COLLECTION = "admins";
 
   if (!db || !auth) {
     console.error(
-      "Study Admin: Firebase chưa sẵn sàng. Kiểm tra firebase-config.js."
+      "Study Admin: Không tìm thấy window.studyDB hoặc window.studyAuth."
     );
     return;
   }
 
-  if (typeof firebase === "undefined" ||
-      !firebase.firestore ||
-      !firebase.firestore.FieldValue) {
-    console.error("Study Admin: Firebase Firestore SDK chưa được tải.");
+  if (
+    typeof firebase === "undefined" ||
+    !firebase.firestore ||
+    !firebase.firestore.FieldValue
+  ) {
+    console.error("Study Admin: Firestore SDK chưa sẵn sàng.");
     return;
   }
 
@@ -53,7 +54,7 @@
 
   let currentUser = null;
   let isAdmin = false;
-  let authCheckVersion = 0;
+  let authVersion = 0;
 
   let exams = [];
 
@@ -121,51 +122,120 @@
     return JSON.parse(JSON.stringify(value));
   }
 
-  function normalizeString(value) {
+  function clean(value) {
     return String(value ?? "").trim();
   }
 
-  function timestamp() {
+  function serverTimestamp() {
     return firebase.firestore.FieldValue.serverTimestamp();
-  }
-
-  function notify(message, type = "info") {
-    if (typeof window.showToast === "function") {
-      window.showToast(message, type);
-    } else {
-      alert(message);
-    }
-  }
-
-  function getSubjectName(grade, subject) {
-    return (SUBJECTS[String(grade)] || [])
-      .find(item => item.id === subject)?.name || subject || "";
-  }
-
-  function getQuestionTypeName(type) {
-    return QUESTION_TYPES[type] || type;
-  }
-
-  function validateSubject(grade, subject) {
-    return (SUBJECTS[String(grade)] || [])
-      .some(item => item.id === subject);
   }
 
   function formatError(error) {
     return error?.message || String(error || "Lỗi không xác định.");
   }
 
-  function setButtonLoading(button, loading, text) {
+  function notify(message, type = "info") {
+    if (typeof window.showToast === "function") {
+      window.showToast(message, type);
+    } else {
+      console.log(`[Study Admin - ${type}]`, message);
+      alert(message);
+    }
+  }
+
+  function getSubjectName(grade, subject) {
+    const list = SUBJECTS[String(grade)] || [];
+    return list.find(item => item.id === subject)?.name || subject || "";
+  }
+
+  function getQuestionTypeName(type) {
+    return QUESTION_TYPES[type] || type || "";
+  }
+
+  function validSubject(grade, subject) {
+    return (SUBJECTS[String(grade)] || [])
+      .some(item => item.id === subject);
+  }
+
+  function buttonStyle(color) {
+    return `
+      border:0;
+      border-radius:12px;
+      padding:12px 15px;
+      background:${color};
+      color:white;
+      font-weight:700;
+      cursor:pointer;
+    `;
+  }
+
+  function smallButton(color) {
+    return `
+      border:0;
+      border-radius:9px;
+      padding:9px 11px;
+      background:${color};
+      color:white;
+      font-size:12px;
+      font-weight:700;
+      cursor:pointer;
+    `;
+  }
+
+  function inputStyle() {
+    return `
+      display:block;
+      width:100%;
+      margin-top:6px;
+      padding:11px;
+      border:1px solid #cbd5e1;
+      border-radius:10px;
+      background:white;
+      color:#1e293b;
+      box-sizing:border-box;
+      font:inherit;
+    `;
+  }
+
+  function showMessage(message, type = "info") {
+    const root = $("ssAdminMessage");
+    if (!root) return;
+
+    const colors = {
+      success: ["#dcfce7", "#166534"],
+      error: ["#fee2e2", "#991b1b"],
+      warning: ["#fef3c7", "#92400e"],
+      info: ["#e0f2fe", "#075985"]
+    };
+
+    const color = colors[type] || colors.info;
+
+    root.innerHTML = `
+      <div style="
+        padding:12px 15px;
+        border-radius:12px;
+        background:${color[0]};
+        color:${color[1]};
+        font-weight:600;
+      ">
+        ${escapeHTML(message)}
+      </div>
+    `;
+  }
+
+  function setLoading(button, loading, label) {
     if (!button) return;
 
-    button.disabled = loading;
-
     if (loading) {
-      button.dataset.originalText = button.textContent;
-      button.textContent = text || "Đang xử lý...";
-    } else if (button.dataset.originalText) {
-      button.textContent = button.dataset.originalText;
-      delete button.dataset.originalText;
+      button.dataset.oldText = button.textContent;
+      button.textContent = label || "Đang xử lý...";
+      button.disabled = true;
+      button.style.opacity = ".65";
+    } else {
+      button.textContent = button.dataset.oldText || button.textContent;
+      delete button.dataset.oldText;
+      button.disabled = false;
+      button.style.opacity = "1";
     }
   }
 
@@ -174,7 +244,7 @@
   ======================================================= */
 
   async function checkAdmin(user) {
-    const version = ++authCheckVersion;
+    const version = ++authVersion;
 
     currentUser = user || null;
     isAdmin = false;
@@ -186,20 +256,20 @@
     }
 
     try {
-      const adminDoc = await db
+      const doc = await db
         .collection(ADMIN_COLLECTION)
         .doc(user.uid)
         .get();
 
-      // Prevent an older authentication request from
-      // overwriting the latest user's state.
-      if (version !== authCheckVersion ||
-          !auth.currentUser ||
-          auth.currentUser.uid !== user.uid) {
+      if (
+        version !== authVersion ||
+        !auth.currentUser ||
+        auth.currentUser.uid !== user.uid
+      ) {
         return false;
       }
 
-      isAdmin = adminDoc.exists;
+      isAdmin = doc.exists;
 
       if (isAdmin) {
         showAdminButton();
@@ -211,9 +281,9 @@
       return isAdmin;
 
     } catch (error) {
-      console.error("Study Admin authentication error:", error);
+      console.error("Admin authentication error:", error);
 
-      if (version === authCheckVersion) {
+      if (version === authVersion) {
         isAdmin = false;
         hideAdminButton();
         closePanel();
@@ -283,86 +353,134 @@
      6. ADMIN PANEL
   ======================================================= */
 
- 
-function createPanel() {
-  let panel = $("ssAdminPanel");
+  function createPanel() {
+    let panel = $("ssAdminPanel");
 
-  // Xóa panel cũ nếu thiếu khu vực dashboard.
-  if (panel && !panel.querySelector("#ssAdminDashboard")) {
-    panel.remove();
-    panel = null;
-  }
+    if (panel && !panel.querySelector("#ssAdminDashboard")) {
+      panel.remove();
+      panel = null;
+    }
 
-  if (panel) return;
+    if (panel) return;
 
-  panel = document.createElement("div");
-  panel.id = "ssAdminPanel";
+    panel = document.createElement("div");
+    panel.id = "ssAdminPanel";
 
-  panel.style.cssText = `
-    display:none;
-    position:fixed;
-    inset:0;
-    z-index:99999;
-    background:rgba(15,23,42,.75);
-    overflow-y:auto;
-    padding:20px;
-    box-sizing:border-box;
-  `;
-
-  panel.innerHTML = `
-    <div style="
-      max-width:1150px;
-      margin:20px auto;
-      background:#fff;
-      border-radius:24px;
-      padding:25px;
-      color:#1e293b;
-      box-shadow:0 20px 70px rgba(0,0,0,.25);
+    panel.style.cssText = `
+      display:none;
+      position:fixed;
+      inset:0;
+      z-index:99999;
+      background:rgba(15,23,42,.78);
+      overflow-y:auto;
+      padding:15px;
       box-sizing:border-box;
-    ">
+    `;
+
+    panel.innerHTML = `
       <div style="
-        display:flex;
-        justify-content:space-between;
-        align-items:center;
-        flex-wrap:wrap;
-        gap:12px;
-        margin-bottom:24px;
+        max-width:1150px;
+        margin:15px auto;
+        background:#fff;
+        border-radius:24px;
+        padding:22px;
+        color:#1e293b;
+        box-shadow:0 20px 70px rgba(0,0,0,.25);
+        box-sizing:border-box;
       ">
-        <div>
-          <h2 style="font-size:25px;font-weight:800;margin:0">
-            🎓 Study Studio Admin
-          </h2>
-          <p style="color:#64748b;margin:5px 0 0">
-            Quản lý ngân hàng đề thi
-          </p>
+
+        <div style="
+          display:flex;
+          justify-content:space-between;
+          align-items:center;
+          flex-wrap:wrap;
+          gap:12px;
+          margin-bottom:22px;
+        ">
+
+          <div>
+            <h2 style="font-size:25px;font-weight:800;margin:0">
+              🎓 Study Studio Admin
+            </h2>
+
+            <p style="color:#64748b;margin:5px 0 0">
+              Quản lý ngân hàng đề thi
+            </p>
+          </div>
+
+          <button id="ssAdminClose" type="button"
+            style="
+              border:0;
+              background:#fee2e2;
+              color:#991b1b;
+              padding:10px 15px;
+              border-radius:12px;
+              cursor:pointer;
+              font-weight:700;
+            ">
+            Đóng ✕
+          </button>
         </div>
 
-        <button id="ssAdminClose" type="button"
-          style="
-            border:0;
-            background:#fee2e2;
-            color:#991b1b;
-            padding:10px 15px;
-            border-radius:12px;
-            cursor:pointer;
-          ">
-          Đóng ✕
-        </button>
+        <div id="ssAdminMessage" style="margin-bottom:15px"></div>
+
+        <div id="ssAdminDashboard"></div>
+
       </div>
+    `;
 
-      <div id="ssAdminMessage" style="margin-bottom:15px"></div>
-      <div id="ssAdminDashboard"></div>
-    </div>
-  `;
+    document.body.appendChild(panel);
 
-  document.body.appendChild(panel);
+    $("ssAdminClose").addEventListener("click", closePanel);
 
-  $("ssAdminClose").addEventListener("click", closePanel);
+    panel.addEventListener("click", event => {
+      if (event.target === panel) closePanel();
+    });
+  }
 
-  panel.addEventListener("click", event => {
-    if (event.target === panel) closePanel();
-  });
-}
+  function closePanel() {
+    const panel = $("ssAdminPanel");
+
+    if (panel) {
+      panel.style.display = "none";
+    }
+  }
+
+  async function openPanel() {
+    if (!currentUser || !isAdmin) {
+      notify("Tài khoản không có quyền quản trị.", "error");
+      return;
+    }
+
+    createPanel();
+
+    const panel = $("ssAdminPanel");
+
+    if (!panel) {
+      notify("Không thể tạo giao diện Admin.", "error");
+      return;
+    }
+
+    panel.style.display = "block";
+
+    try {
+      renderDashboard();
+
+      if (!$("ssAdminDashboard")) {
+        throw new Error("Không tìm thấy khu vực bảng quản trị.");
+      }
+
+      await loadExams();
+
+    } catch (error) {
+      console.error("Open Admin error:", error);
+
+      showMessage(
+        "Lỗi mở bảng quản trị: " + formatError(error),
+        "error"
+      );
+    }
+  }
 
   /* =======================================================
      7. DASHBOARD
@@ -370,14 +488,13 @@ function createPanel() {
 
   function renderDashboard() {
     const root = $("ssAdminDashboard");
-
     if (!root) return;
 
     root.innerHTML = `
       <div style="
         display:grid;
-        grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
-        gap:15px;
+        grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+        gap:12px;
         margin-bottom:22px;
       ">
 
@@ -434,45 +551,6 @@ function createPanel() {
     $("ssRefreshExams").addEventListener("click", loadExams);
   }
 
-  function buttonStyle(color) {
-    return `
-      border:0;
-      border-radius:13px;
-      padding:14px;
-      background:${color};
-      color:white;
-      font-weight:700;
-      cursor:pointer;
-    `;
-  }
-
-  function smallButton(color) {
-    return `
-      border:0;
-      border-radius:9px;
-      padding:9px 11px;
-      background:${color};
-      color:white;
-      font-size:12px;
-      font-weight:700;
-      cursor:pointer;
-    `;
-  }
-
-  function inputStyle() {
-    return `
-      display:block;
-      width:100%;
-      margin-top:6px;
-      padding:11px;
-      border:1px solid #cbd5e1;
-      border-radius:10px;
-      background:white;
-      color:#1e293b;
-      box-sizing:border-box;
-    `;
-  }
-
   /* =======================================================
      8. LOAD EXAMS
   ======================================================= */
@@ -483,7 +561,7 @@ function createPanel() {
     const list = $("ssExamList");
 
     if (list) {
-      list.innerHTML = "Đang tải đề thi...";
+      list.innerHTML = "Đang tải danh sách đề thi...";
     }
 
     try {
@@ -509,9 +587,15 @@ function createPanel() {
 
       if (list) {
         list.innerHTML = `
-          <p style="color:#dc2626">
-            Không thể tải đề thi: ${escapeHTML(formatError(error))}
-          </p>
+          <div style="
+            padding:15px;
+            border-radius:12px;
+            background:#fee2e2;
+            color:#991b1b;
+          ">
+            Không thể tải đề thi:
+            ${escapeHTML(formatError(error))}
+          </div>
         `;
       }
     }
@@ -519,7 +603,6 @@ function createPanel() {
 
   function renderExamList() {
     const list = $("ssExamList");
-
     if (!list) return;
 
     if (!exams.length) {
@@ -544,7 +627,7 @@ function createPanel() {
         <div style="
           border:1px solid #e2e8f0;
           border-radius:16px;
-          padding:17px;
+          padding:16px;
           margin-bottom:12px;
         ">
 
@@ -555,7 +638,8 @@ function createPanel() {
             gap:12px;
           ">
 
-            <div style="flex:1;min-width:200px">
+            <div style="flex:1;min-width:190px">
+
               <h4 style="
                 font-weight:800;
                 font-size:17px;
@@ -574,11 +658,11 @@ function createPanel() {
                 · ${(exam.questions || []).length} câu
               </p>
 
-              <p style="margin:7px 0 0">
+              <p style="margin:8px 0 0">
                 <span style="
                   background:${published ? "#dcfce7" : "#fef3c7"};
                   color:${published ? "#166534" : "#92400e"};
-                  padding:4px 9px;
+                  padding:5px 10px;
                   border-radius:20px;
                   font-size:12px;
                   font-weight:700;
@@ -586,6 +670,7 @@ function createPanel() {
                   ${published ? "Đã xuất bản" : "Bản nháp"}
                 </span>
               </p>
+
             </div>
 
             <div style="
@@ -594,6 +679,7 @@ function createPanel() {
               gap:7px;
               align-items:center;
             ">
+
               <button data-action="edit"
                 data-id="${escapeHTML(exam.id)}"
                 style="${smallButton("#2563eb")}">
@@ -623,14 +709,14 @@ function createPanel() {
                 style="${smallButton("#dc2626")}">
                 Xóa
               </button>
-            </div>
 
+            </div>
           </div>
         </div>
       `;
     }).join("");
 
-    list.querySelectorAll("button[data-action]").forEach(button => {
+    list.querySelectorAll("[data-action]").forEach(button => {
       button.addEventListener("click", () => {
         const id = button.dataset.id;
         const action = button.dataset.action;
@@ -645,7 +731,7 @@ function createPanel() {
   }
 
   /* =======================================================
-     9. CREATE / RESET EXAM
+     9. CREATE EXAM
   ======================================================= */
 
   function createNewExam() {
@@ -658,7 +744,6 @@ function createPanel() {
     questions = [];
     answerKeys = {};
     rubrics = {};
-
     editingQuestionId = null;
 
     renderEditor({
@@ -669,10 +754,11 @@ function createPanel() {
       duration: 45,
       status: "draft"
     });
-  }
 
-  function resetQuestionEditor() {
-    editingQuestionId = null;
+    $("ssExamEditor")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
   }
 
   /* =======================================================
@@ -681,7 +767,6 @@ function createPanel() {
 
   function renderEditor(exam) {
     const root = $("ssExamEditor");
-
     if (!root) return;
 
     const grade = String(exam.grade || "9");
@@ -700,7 +785,7 @@ function createPanel() {
           font-weight:800;
           margin:0 0 18px;
         ">
-          ${editingExamId ? "✏️ Chỉnh sửa đề thi" : "＋ Tạo đề thi"}
+          ${editingExamId ? "✏️ Chỉnh sửa đề thi" : "＋ Tạo đề thi mới"}
         </h3>
 
         <div style="
@@ -710,7 +795,7 @@ function createPanel() {
         ">
 
           <label>
-            <span>Tên đề thi</span>
+            Tên đề thi
             <input id="ssExamTitle"
               value="${escapeHTML(exam.title || "")}"
               placeholder="Ví dụ: Đề ôn tập học kì I"
@@ -718,7 +803,7 @@ function createPanel() {
           </label>
 
           <label>
-            <span>Khối lớp</span>
+            Khối lớp
             <select id="ssExamGrade" style="${inputStyle()}">
               <option value="4" ${grade === "4" ? "selected" : ""}>Lớp 4</option>
               <option value="9" ${grade === "9" ? "selected" : ""}>Lớp 9</option>
@@ -726,12 +811,12 @@ function createPanel() {
           </label>
 
           <label>
-            <span>Môn học</span>
+            Môn học
             <select id="ssExamSubject" style="${inputStyle()}"></select>
           </label>
 
           <label>
-            <span>Thời gian (phút)</span>
+            Thời gian (phút)
             <input id="ssExamDuration"
               type="number"
               min="1"
@@ -741,10 +826,10 @@ function createPanel() {
           </label>
 
           <label>
-            <span>Trạng thái</span>
+            Trạng thái
             <select id="ssExamStatus" style="${inputStyle()}">
               <option value="draft"
-                ${exam.status === "draft" ? "selected" : ""}>
+                ${exam.status !== "published" ? "selected" : ""}>
                 Bản nháp
               </option>
               <option value="published"
@@ -757,7 +842,7 @@ function createPanel() {
         </div>
 
         <label style="display:block;margin-top:13px">
-          <span>Mô tả đề thi</span>
+          Mô tả đề thi
           <textarea id="ssExamDescription"
             rows="2"
             style="${inputStyle()}">${escapeHTML(exam.description || "")}</textarea>
@@ -782,6 +867,7 @@ function createPanel() {
           gap:10px;
           margin-top:22px;
         ">
+
           <button id="ssSaveDraft"
             style="${buttonStyle("#64748b")}">
             Lưu bản nháp
@@ -796,8 +882,8 @@ function createPanel() {
             style="${buttonStyle("#dc2626")}">
             Hủy
           </button>
-        </div>
 
+        </div>
       </div>
     `;
 
@@ -819,6 +905,8 @@ function createPanel() {
     });
 
     $("ssCancelEditor").addEventListener("click", () => {
+      if (!confirm("Đóng trình chỉnh sửa đề thi?")) return;
+
       root.innerHTML = "";
       resetQuestionEditor();
     });
@@ -829,7 +917,6 @@ function createPanel() {
 
   function updateSubjectOptions(grade, selected) {
     const select = $("ssExamSubject");
-
     if (!select) return;
 
     const subjects = SUBJECTS[String(grade)] || [];
@@ -846,9 +933,12 @@ function createPanel() {
      11. QUESTION FORM
   ======================================================= */
 
-  function renderQuestionForm(existingQuestion = null) {
-    const root = $("ssQuestionEditor");
+  function resetQuestionEditor() {
+    editingQuestionId = null;
+  }
 
+  function renderQuestionForm(existing = null) {
+    const root = $("ssQuestionEditor");
     if (!root) return;
 
     root.innerHTML = `
@@ -866,11 +956,11 @@ function createPanel() {
         ">
 
           <label>
-            <span>Loại câu hỏi</span>
+            Loại câu hỏi
             <select id="ssQuestionType" style="${inputStyle()}">
               ${Object.entries(QUESTION_TYPES).map(([id, name]) => `
                 <option value="${id}"
-                  ${existingQuestion?.type === id ? "selected" : ""}>
+                  ${existing?.type === id ? "selected" : ""}>
                   ${escapeHTML(name)}
                 </option>
               `).join("")}
@@ -878,31 +968,31 @@ function createPanel() {
           </label>
 
           <label>
-            <span>Điểm</span>
+            Điểm
             <input id="ssQuestionPoints"
               type="number"
               min="0.1"
               max="100"
               step="0.1"
-              value="${Number(existingQuestion?.points) || 1}"
+              value="${Number(existing?.points) || 1}"
               style="${inputStyle()}">
           </label>
 
         </div>
 
         <label style="display:block;margin-top:12px">
-          <span>Nội dung câu hỏi</span>
+          Nội dung câu hỏi
           <textarea id="ssQuestionPrompt"
             rows="3"
             placeholder="Nhập nội dung câu hỏi..."
-            style="${inputStyle()}">${escapeHTML(existingQuestion?.prompt || "")}</textarea>
+            style="${inputStyle()}">${escapeHTML(existing?.prompt || "")}</textarea>
         </label>
 
         <div id="ssQuestionExtra" style="margin-top:13px"></div>
 
         <button id="ssAddQuestion"
           style="${buttonStyle("#7c3aed")};margin-top:15px;width:100%">
-          ${existingQuestion ? "Lưu chỉnh sửa câu hỏi" : "＋ Thêm câu hỏi"}
+          ${existing ? "Lưu chỉnh sửa câu hỏi" : "＋ Thêm câu hỏi"}
         </button>
 
         <button id="ssCancelQuestionEdit"
@@ -910,7 +1000,7 @@ function createPanel() {
             ${buttonStyle("#64748b")};
             margin-top:8px;
             width:100%;
-            display:${existingQuestion ? "block" : "none"};
+            display:${existing ? "block" : "none"};
           ">
           Hủy chỉnh sửa câu hỏi
         </button>
@@ -929,12 +1019,11 @@ function createPanel() {
       renderQuestionForm();
     });
 
-    renderQuestionExtra(existingQuestion);
+    renderQuestionExtra(existing);
   }
 
   function renderQuestionExtra(existing = null) {
     const root = $("ssQuestionExtra");
-
     if (!root) return;
 
     const type = $("ssQuestionType")?.value || "mcq";
@@ -954,7 +1043,7 @@ function createPanel() {
         ">
           ${["A", "B", "C", "D"].map((letter, index) => `
             <label>
-              <span>Đáp án ${letter}</span>
+              Phương án ${letter}
               <input id="ssOption${letter}"
                 value="${escapeHTML(options[index] || "")}"
                 style="${inputStyle()}">
@@ -963,7 +1052,7 @@ function createPanel() {
         </div>
 
         <label style="display:block;margin-top:12px">
-          <span>Đáp án đúng</span>
+          Đáp án đúng
           <select id="ssCorrectAnswer" style="${inputStyle()}">
             ${["A", "B", "C", "D"].map(letter => `
               <option value="${letter}"
@@ -974,7 +1063,6 @@ function createPanel() {
           </select>
         </label>
       `;
-
       return;
     }
 
@@ -984,54 +1072,29 @@ function createPanel() {
         { id: createId(), text: "" }
       ];
 
-      const answerData = existing?.answerData || {};
+      const answers = existing?.answerData || {};
+
+      const rows = statements.map(statement => ({
+        id: statement.id || createId(),
+        text: statement.text || "",
+        answer: answers[statement.id] === false ? false : true
+      }));
 
       root.innerHTML = `
         <p style="font-weight:700;margin-bottom:8px">
           Các nhận định
         </p>
 
-        <div id="ssTFStatements">
-          ${statements.map((statement, index) => {
-            const answer = answerData[statement.id];
-
-            return `
-              <div style="
-                display:grid;
-                grid-template-columns:minmax(0,1fr) 125px;
-                gap:9px;
-                margin-bottom:9px;
-              ">
-                <input
-                  data-tf-text
-                  data-index="${index}"
-                  value="${escapeHTML(statement.text || "")}"
-                  placeholder="Nhận định ${index + 1}"
-                  style="${inputStyle()}">
-
-                <select
-                  data-tf-answer
-                  data-index="${index}"
-                  style="${inputStyle()}">
-                  <option value="true"
-                    ${answer === true ? "selected" : ""}>
-                    Đúng
-                  </option>
-                  <option value="false"
-                    ${answer === false ? "selected" : ""}>
-                    Sai
-                  </option>
-                </select>
-              </div>
-            `;
-          }).join("")}
-        </div>
+        <div id="ssTFStatements"></div>
 
         <button id="ssAddTFStatement"
+          type="button"
           style="${smallButton("#2563eb")}">
           ＋ Thêm nhận định
         </button>
       `;
+
+      renderTFStatements(rows);
 
       $("ssAddTFStatement").addEventListener("click", () => {
         const current = readTFForm();
@@ -1056,7 +1119,7 @@ function createPanel() {
     if (type === "short") {
       root.innerHTML = `
         <label>
-          <span>Đáp án mẫu</span>
+          Đáp án mẫu
           <input id="ssShortAnswer"
             value="${escapeHTML(existing?.answerData?.answer || "")}"
             placeholder="Nhập đáp án..."
@@ -1064,35 +1127,30 @@ function createPanel() {
         </label>
 
         <label style="display:block;margin-top:10px">
-          <span>Đáp án được chấp nhận (cách nhau bằng dấu |)</span>
+          Đáp án được chấp nhận (cách nhau bằng dấu |)
           <textarea id="ssShortAccepted"
             rows="2"
-            placeholder="Ví dụ: đáp án 1 | đáp án 2"
+            placeholder="Đáp án 1 | đáp án 2"
             style="${inputStyle()}">${escapeHTML(
               (existing?.answerData?.accepted || []).join(" | ")
             )}</textarea>
         </label>
       `;
-
       return;
     }
 
     if (type === "essay") {
       root.innerHTML = `
         <label>
-          <span>Hướng dẫn chấm / đáp án tham khảo</span>
+          Hướng dẫn chấm / đáp án tham khảo
           <textarea id="ssEssayRubric"
             rows="5"
             placeholder="Nhập các ý cần đạt, thang điểm và lưu ý khi chấm..."
             style="${inputStyle()}">${escapeHTML(existing?.rubricData || "")}</textarea>
         </label>
 
-        <p style="font-size:12px;color:#64748b;margin-top:7px">
-          Câu tự luận được lưu kèm hướng dẫn chấm.
-        </p>
-
         <label style="display:block;margin-top:10px">
-          <span>Đáp án tham khảo (không bắt buộc)</span>
+          Đáp án tham khảo (không bắt buộc)
           <textarea id="ssEssayAnswer"
             rows="3"
             placeholder="Nhập bài làm tham khảo..."
@@ -1104,7 +1162,6 @@ function createPanel() {
 
   function readTFForm() {
     const root = $("ssTFStatements");
-
     if (!root) return [];
 
     const textInputs = [...root.querySelectorAll("[data-tf-text]")];
@@ -1113,43 +1170,41 @@ function createPanel() {
     return textInputs.map((input, index) => ({
       id: input.dataset.statementId || createId(),
       text: input.value,
-      answer: answerInputs[index]?.value !== "false"
+      answer: answerInputs[index]?.value === "true"
     }));
   }
 
   function renderTFStatements(statements) {
     const root = $("ssTFStatements");
-
     if (!root) return;
 
     root.innerHTML = statements.map((statement, index) => `
       <div style="
         display:grid;
-        grid-template-columns:minmax(0,1fr) 125px;
+        grid-template-columns:minmax(0,1fr) 115px;
         gap:9px;
         margin-bottom:9px;
       ">
+
         <input
           data-tf-text
-          data-index="${index}"
           data-statement-id="${escapeHTML(statement.id || createId())}"
           value="${escapeHTML(statement.text || "")}"
           placeholder="Nhận định ${index + 1}"
           style="${inputStyle()}">
 
-        <select
-          data-tf-answer
-          data-index="${index}"
-          style="${inputStyle()}">
+        <select data-tf-answer style="${inputStyle()}">
           <option value="true"
             ${statement.answer !== false ? "selected" : ""}>
             Đúng
           </option>
+
           <option value="false"
             ${statement.answer === false ? "selected" : ""}>
             Sai
           </option>
         </select>
+
       </div>
     `).join("");
   }
@@ -1162,7 +1217,7 @@ function createPanel() {
     if (!isAdmin) return;
 
     const type = $("ssQuestionType")?.value;
-    const prompt = normalizeString($("ssQuestionPrompt")?.value);
+    const prompt = clean($("ssQuestionPrompt")?.value);
     const points = Number($("ssQuestionPoints")?.value);
 
     if (!prompt) {
@@ -1171,7 +1226,7 @@ function createPanel() {
     }
 
     if (!Number.isFinite(points) || points <= 0 || points > 100) {
-      notify("Điểm câu hỏi phải lớn hơn 0 và không quá 100.", "warning");
+      notify("Điểm phải lớn hơn 0 và không quá 100.", "warning");
       return;
     }
 
@@ -1184,18 +1239,16 @@ function createPanel() {
       points
     };
 
-    // Build new answer data separately.
-    // Do not delete old answers until validation succeeds.
-    let newAnswer = undefined;
-    let newRubric = undefined;
+    let newAnswer;
+    let newRubric;
 
     if (type === "mcq") {
       const options = ["A", "B", "C", "D"].map(letter =>
-        normalizeString($(`ssOption${letter}`)?.value)
+        clean($(`ssOption${letter}`)?.value)
       );
 
-      if (options.some(option => !option)) {
-        notify("Vui lòng nhập đủ 4 phương án A, B, C, D.", "warning");
+      if (options.some(item => !item)) {
+        notify("Vui lòng nhập đủ 4 phương án.", "warning");
         return;
       }
 
@@ -1214,7 +1267,7 @@ function createPanel() {
       const rows = readTFForm();
 
       if (rows.length < 2) {
-        notify("Câu đúng/sai cần ít nhất 2 nhận định.", "warning");
+        notify("Câu Đúng/Sai cần ít nhất 2 nhận định.", "warning");
         return;
       }
 
@@ -1222,7 +1275,7 @@ function createPanel() {
       const answers = {};
 
       for (let i = 0; i < rows.length; i++) {
-        const text = normalizeString(rows[i].text);
+        const text = clean(rows[i].text);
 
         if (!text) {
           notify(`Nhận định ${i + 1} chưa có nội dung.`, "warning");
@@ -1244,11 +1297,9 @@ function createPanel() {
     }
 
     else if (type === "short") {
-      const answer = normalizeString($("ssShortAnswer")?.value);
+      const answer = clean($("ssShortAnswer")?.value);
 
-      const accepted = normalizeString(
-        $("ssShortAccepted")?.value
-      )
+      const accepted = clean($("ssShortAccepted")?.value)
         .split("|")
         .map(item => item.trim())
         .filter(Boolean);
@@ -1258,18 +1309,15 @@ function createPanel() {
         return;
       }
 
-      newAnswer = {
-        answer,
-        accepted
-      };
+      newAnswer = { answer, accepted };
     }
 
     else if (type === "essay") {
-      const rubric = normalizeString($("ssEssayRubric")?.value);
-      const answer = normalizeString($("ssEssayAnswer")?.value);
+      const rubric = clean($("ssEssayRubric")?.value);
+      const answer = clean($("ssEssayAnswer")?.value);
 
       if (!rubric) {
-        notify("Vui lòng nhập hướng dẫn chấm tự luận.", "warning");
+        notify("Vui lòng nhập hướng dẫn chấm.", "warning");
         return;
       }
 
@@ -1282,7 +1330,6 @@ function createPanel() {
       return;
     }
 
-    // All validation passed. Update question and answer together.
     const index = questions.findIndex(item => item.id === id);
 
     if (index >= 0) {
@@ -1291,7 +1338,6 @@ function createPanel() {
       questions.push(question);
     }
 
-    // Remove old answer/rubric only after validation.
     delete answerKeys[id];
     delete rubrics[id];
 
@@ -1302,7 +1348,6 @@ function createPanel() {
     }
 
     resetQuestionEditor();
-
     renderQuestionForm();
     renderQuestionList();
 
@@ -1318,7 +1363,6 @@ function createPanel() {
 
   function renderQuestionList() {
     const root = $("ssQuestionList");
-
     if (!root) return;
 
     if (!questions.length) {
@@ -1359,8 +1403,7 @@ function createPanel() {
 
             <div style="flex:1;min-width:180px">
               <strong>
-                Câu ${index + 1}.
-                ${escapeHTML(question.prompt)}
+                Câu ${index + 1}. ${escapeHTML(question.prompt)}
               </strong>
 
               <p style="
@@ -1405,7 +1448,6 @@ function createPanel() {
 
   function editQuestion(id) {
     const question = questions.find(item => item.id === id);
-
     if (!question) return;
 
     editingQuestionId = id;
@@ -1418,7 +1460,7 @@ function createPanel() {
 
     renderQuestionForm(existing);
 
-    $("ssQuestionEditor").scrollIntoView({
+    $("ssQuestionEditor")?.scrollIntoView({
       behavior: "smooth",
       block: "center"
     });
@@ -1438,7 +1480,6 @@ function createPanel() {
     }
 
     renderQuestionList();
-
     notify("Đã xóa câu hỏi.", "success");
   }
 
@@ -1447,17 +1488,17 @@ function createPanel() {
   ======================================================= */
 
   function validateExam(exam) {
-    if (!exam.title) {
-      return "Vui lòng nhập tên đề thi.";
-    }
+    if (!exam.title) return "Vui lòng nhập tên đề thi.";
 
-    if (!validateSubject(exam.grade, exam.subject)) {
+    if (!validSubject(exam.grade, exam.subject)) {
       return "Môn học không phù hợp với khối lớp.";
     }
 
-    if (!Number.isInteger(exam.duration) ||
-        exam.duration < 1 ||
-        exam.duration > 300) {
+    if (
+      !Number.isInteger(exam.duration) ||
+      exam.duration < 1 ||
+      exam.duration > 300
+    ) {
       return "Thời gian làm bài phải từ 1 đến 300 phút.";
     }
 
@@ -1475,12 +1516,12 @@ function createPanel() {
       const q = questions[i];
 
       if (!q.id || ids.has(q.id)) {
-        return `Câu ${i + 1} có mã câu hỏi bị trùng hoặc không hợp lệ.`;
+        return `Câu ${i + 1} có mã câu hỏi bị trùng.`;
       }
 
       ids.add(q.id);
 
-      if (!q.prompt || !q.prompt.trim()) {
+      if (!q.prompt?.trim()) {
         return `Câu ${i + 1} chưa có nội dung.`;
       }
 
@@ -1489,9 +1530,11 @@ function createPanel() {
       }
 
       if (q.type === "mcq") {
-        if (!Array.isArray(q.options) ||
-            q.options.length !== 4 ||
-            q.options.some(option => !String(option).trim())) {
+        if (
+          !Array.isArray(q.options) ||
+          q.options.length !== 4 ||
+          q.options.some(option => !String(option).trim())
+        ) {
           return `Câu ${i + 1} chưa có đủ 4 phương án.`;
         }
 
@@ -1508,10 +1551,12 @@ function createPanel() {
         const statementIds = new Set();
 
         for (const statement of q.statements) {
-          if (!statement.id ||
-              statementIds.has(statement.id) ||
-              !statement.text?.trim() ||
-              typeof answerKeys[q.id]?.[statement.id] !== "boolean") {
+          if (
+            !statement.id ||
+            statementIds.has(statement.id) ||
+            !statement.text?.trim() ||
+            typeof answerKeys[q.id]?.[statement.id] !== "boolean"
+          ) {
             return `Câu ${i + 1} có nhận định chưa hoàn chỉnh.`;
           }
 
@@ -1546,11 +1591,11 @@ function createPanel() {
   async function saveExam(status) {
     if (isSaving || !isAdmin || !currentUser) return;
 
-    const title = normalizeString($("ssExamTitle")?.value);
+    const title = clean($("ssExamTitle")?.value);
     const grade = $("ssExamGrade")?.value;
     const subject = $("ssExamSubject")?.value;
     const duration = Number($("ssExamDuration")?.value);
-    const description = normalizeString($("ssExamDescription")?.value);
+    const description = clean($("ssExamDescription")?.value);
 
     const exam = {
       title,
@@ -1583,13 +1628,13 @@ function createPanel() {
         (sum, question) => sum + Number(question.points || 0),
         0
       ),
-      updatedAt: timestamp(),
+      updatedAt: serverTimestamp(),
       updatedBy: currentUser.uid,
       createdBy: editingCreatedBy || currentUser.uid
     };
 
     if (!editingExamId) {
-      examData.createdAt = timestamp();
+      examData.createdAt = serverTimestamp();
     } else if (editingCreatedAt) {
       examData.createdAt = editingCreatedAt;
     }
@@ -1598,7 +1643,7 @@ function createPanel() {
       examId,
       answers: clone(answerKeys),
       rubrics: clone(rubrics),
-      updatedAt: timestamp(),
+      updatedAt: serverTimestamp(),
       updatedBy: currentUser.uid
     };
 
@@ -1607,8 +1652,8 @@ function createPanel() {
     const draftButton = $("ssSaveDraft");
     const publishButton = $("ssPublishExam");
 
-    setButtonLoading(draftButton, true, "Đang lưu...");
-    setButtonLoading(publishButton, true, "Đang lưu...");
+    setLoading(draftButton, true, "Đang lưu...");
+    setLoading(publishButton, true, "Đang lưu...");
 
     try {
       const batch = db.batch();
@@ -1616,8 +1661,6 @@ function createPanel() {
       const examRef = db.collection(EXAM_COLLECTION).doc(examId);
       const keyRef = db.collection(KEY_COLLECTION).doc(examId);
 
-      // Merge preserves existing metadata if an older record
-      // does not contain createdAt in the local editing state.
       batch.set(examRef, examData, { merge: true });
       batch.set(keyRef, keyData, { merge: true });
 
@@ -1653,8 +1696,8 @@ function createPanel() {
     } finally {
       isSaving = false;
 
-      setButtonLoading(draftButton, false);
-      setButtonLoading(publishButton, false);
+      setLoading(draftButton, false);
+      setLoading(publishButton, false);
     }
   }
 
@@ -1687,7 +1730,6 @@ function createPanel() {
       answerKeys = clone(key.answers || {});
       rubrics = clone(key.rubrics || {});
 
-      // Keep only answers belonging to existing questions.
       const validIds = new Set(questions.map(item => item.id));
 
       Object.keys(answerKeys).forEach(keyId => {
@@ -1700,7 +1742,7 @@ function createPanel() {
 
       renderEditor(exam);
 
-      $("ssExamEditor").scrollIntoView({
+      $("ssExamEditor")?.scrollIntoView({
         behavior: "smooth",
         block: "start"
       });
@@ -1721,7 +1763,7 @@ function createPanel() {
     const source = exams.find(item => item.id === id);
 
     if (!source) {
-      notify("Không tìm thấy đề thi cần nhân bản.", "error");
+      notify("Không tìm thấy đề thi.", "error");
       return;
     }
 
@@ -1741,8 +1783,8 @@ function createPanel() {
         status: "draft",
         createdBy: currentUser.uid,
         updatedBy: currentUser.uid,
-        createdAt: timestamp(),
-        updatedAt: timestamp()
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
       };
 
       delete examData.id;
@@ -1753,7 +1795,7 @@ function createPanel() {
         examId: newId,
         answers: clone(oldKey.answers || {}),
         rubrics: clone(oldKey.rubrics || {}),
-        updatedAt: timestamp(),
+        updatedAt: serverTimestamp(),
         updatedBy: currentUser.uid
       };
 
@@ -1791,20 +1833,13 @@ function createPanel() {
 
     if (!confirm(
       `Xóa đề "${exam?.title || id}" và đáp án tương ứng?`
-    )) {
-      return;
-    }
+    )) return;
 
     try {
       const batch = db.batch();
 
-      batch.delete(
-        db.collection(EXAM_COLLECTION).doc(id)
-      );
-
-      batch.delete(
-        db.collection(KEY_COLLECTION).doc(id)
-      );
+      batch.delete(db.collection(EXAM_COLLECTION).doc(id));
+      batch.delete(db.collection(KEY_COLLECTION).doc(id));
 
       await batch.commit();
 
@@ -1843,9 +1878,7 @@ function createPanel() {
           .doc(id)
           .get();
 
-        if (doc.exists) {
-          key = doc.data();
-        }
+        if (doc.exists) key = doc.data();
 
       } catch (error) {
         notify("Không thể tải đáp án: " + formatError(error), "error");
@@ -1934,7 +1967,6 @@ function createPanel() {
       }
 
       html += "</div>";
-
       return html;
     }).join("");
 
@@ -1956,26 +1988,26 @@ function createPanel() {
 
         <style>
           body {
-            font-family: Arial, sans-serif;
-            max-width: 800px;
-            margin: 35px auto;
-            line-height: 1.6;
-            color: #111;
+            font-family:Arial,sans-serif;
+            max-width:800px;
+            margin:35px auto;
+            line-height:1.6;
+            color:#111;
           }
 
           h1 {
-            text-align: center;
-            font-size: 23px;
+            text-align:center;
+            font-size:23px;
           }
 
           .meta {
-            text-align: center;
-            margin-bottom: 25px;
+            text-align:center;
+            margin-bottom:25px;
           }
 
           @media print {
             body {
-              margin: 15mm;
+              margin:15mm;
             }
           }
         </style>
@@ -2020,7 +2052,7 @@ function createPanel() {
 
       const backup = {
         app: "Study Studio",
-        version: 4,
+        version: 5,
         exportedAt: new Date().toISOString(),
 
         exams: examSnapshot.docs.map(doc => ({
@@ -2067,7 +2099,6 @@ function createPanel() {
     if (!isAdmin || !currentUser) return;
 
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     try {
@@ -2075,11 +2106,12 @@ function createPanel() {
         throw new Error("File sao lưu quá lớn (giới hạn 15 MB).");
       }
 
-      const fileText = await file.text();
-      const backup = JSON.parse(fileText);
+      const backup = JSON.parse(await file.text());
 
-      if (!Array.isArray(backup.exams) ||
-          !Array.isArray(backup.answerKeys)) {
+      if (
+        !Array.isArray(backup.exams) ||
+        !Array.isArray(backup.answerKeys)
+      ) {
         throw new Error("File sao lưu không đúng định dạng.");
       }
 
@@ -2089,31 +2121,24 @@ function createPanel() {
         if (item?.id) keysById.set(item.id, item);
       });
 
-      // Validate every exam before writing anything.
       for (const exam of backup.exams) {
-        if (!exam ||
-            typeof exam.id !== "string" ||
-            !exam.id.trim() ||
-            typeof exam.title !== "string" ||
-            !validateSubject(String(exam.grade), exam.subject) ||
-            !Array.isArray(exam.questions)) {
-          throw new Error(
-            "Có đề thi không hợp lệ trong file sao lưu."
-          );
-        }
-
-        if (exam.id.includes("/")) {
-          throw new Error("ID đề thi không hợp lệ.");
+        if (
+          !exam ||
+          typeof exam.id !== "string" ||
+          !exam.id.trim() ||
+          exam.id.includes("/") ||
+          typeof exam.title !== "string" ||
+          !validSubject(String(exam.grade), exam.subject) ||
+          !Array.isArray(exam.questions)
+        ) {
+          throw new Error("Có đề thi không hợp lệ trong file sao lưu.");
         }
       }
 
       if (!confirm(
         `Nhập ${backup.exams.length} đề thi vào Firestore? Dữ liệu trùng ID sẽ được cập nhật.`
-      )) {
-        return;
-      }
+      )) return;
 
-      // Each exam can produce two writes. 200 exams = max 400 writes.
       for (let start = 0; start < backup.exams.length; start += 200) {
         const chunk = backup.exams.slice(start, start + 200);
         const batch = db.batch();
@@ -2123,10 +2148,8 @@ function createPanel() {
 
           delete examData.id;
 
-          examData.updatedAt = timestamp();
+          examData.updatedAt = serverTimestamp();
           examData.updatedBy = currentUser.uid;
-
-          const key = keysById.get(exam.id);
 
           batch.set(
             db.collection(EXAM_COLLECTION).doc(exam.id),
@@ -2134,13 +2157,15 @@ function createPanel() {
             { merge: true }
           );
 
+          const key = keysById.get(exam.id);
+
           if (key) {
             const keyData = { ...key };
 
             delete keyData.id;
 
             keyData.examId = exam.id;
-            keyData.updatedAt = timestamp();
+            keyData.updatedAt = serverTimestamp();
             keyData.updatedBy = currentUser.uid;
 
             batch.set(
@@ -2198,7 +2223,7 @@ function createPanel() {
       checkAdmin(auth.currentUser);
     }
 
-    console.log("Study Studio Admin v4.0 ready.");
+    console.log("Study Studio Admin v5.0 ready.");
   }
 
   if (document.readyState === "loading") {

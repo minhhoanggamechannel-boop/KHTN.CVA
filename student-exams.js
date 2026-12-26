@@ -1,10 +1,12 @@
 
 /* =========================================================
    STUDY STUDIO — STUDENT EXAMS
-   Version 2.1
+   Version 2.2
    - Tải đề Admin theo đúng môn và khối
    - Hỗ trợ lớp 4 và lớp 9
    - Hỗ trợ 4 dạng câu hỏi
+   - Voice Check cho câu trả lời ngắn và tự luận
+   - Lọc từ đệm trong giọng nói
    - Nộp bài lên Firestore
    - Không tải đáp án Admin về máy học sinh
 ========================================================= */
@@ -65,6 +67,277 @@
   let submitting = false;
   let loadVersion = 0;
   let lastSubject = "khtn9";
+
+  // Lưu các phiên nhận diện giọng nói theo số thứ tự câu.
+  const voiceSessions = new Map();
+
+  /* =====================================================
+     1. CHUẨN HÓA VĂN BẢN GIỌNG NÓI
+  ===================================================== */
+
+  function cleanSpeechTranscript(value) {
+    let text = String(value || "");
+
+    // Xóa từ đệm khi chúng đứng riêng.
+    // Không xóa những âm này khi nằm bên trong từ khác.
+    text = text.replace(
+      /(^|[\s,;:])(?:ừ+m*|ư+m*|ờ+|à+|uh+|um+)(?=$|[\s,;:.!?])/giu,
+      "$1"
+    );
+
+    // Xóa khoảng trắng thừa.
+    text = text.replace(/\s+/g, " ");
+
+    // Chuẩn hóa khoảng trắng trước dấu câu.
+    text = text.replace(/\s+([,.!?;:])/g, "$1");
+
+    // Không để nhiều dấu phẩy liên tiếp.
+    text = text.replace(/,{2,}/g, ",");
+
+    return text.trim();
+  }
+
+  /* =====================================================
+     2. VOICE CHECK
+  ===================================================== */
+
+  function getSpeechRecognition() {
+    return window.SpeechRecognition ||
+      window.webkitSpeechRecognition ||
+      null;
+  }
+
+  function updateVoiceUI(index, status, buttonText, active) {
+    const button = document.querySelector(
+      `[data-voice-index="${index}"]`
+    );
+
+    const statusElement = document.querySelector(
+      `[data-voice-status="${index}"]`
+    );
+
+    if (button) {
+      button.textContent = buttonText;
+      button.classList.toggle("is-recording", Boolean(active));
+      button.setAttribute(
+        "aria-pressed",
+        active ? "true" : "false"
+      );
+    }
+
+    if (statusElement) {
+      statusElement.textContent = status;
+    }
+  }
+
+  function stopVoice(index) {
+    const session = voiceSessions.get(index);
+
+    if (!session) return;
+
+    session.stopped = true;
+
+    try {
+      session.recognition.stop();
+    } catch (error) {
+      // Phiên có thể đã dừng trước đó.
+    }
+
+    updateVoiceUI(
+      index,
+      "Đã dừng micro.",
+      "🎙️ Bắt đầu nói",
+      false
+    );
+  }
+
+  function stopAllVoice() {
+    for (const index of voiceSessions.keys()) {
+      stopVoice(index);
+    }
+  }
+
+  function startVoice(index) {
+    const Recognition = getSpeechRecognition();
+
+    if (!Recognition) {
+      alert(
+        "Trình duyệt chưa hỗ trợ nhận diện giọng nói. " +
+        "Em hãy thử dùng Google Chrome hoặc Microsoft Edge."
+      );
+      return;
+    }
+
+    const existingSession = voiceSessions.get(index);
+
+    // Nếu đang ghi âm thì nhấn nút để dừng.
+    if (existingSession && !existingSession.stopped) {
+      stopVoice(index);
+      return;
+    }
+
+    const field = $(`ssAnswer_${index}`);
+
+    if (!field) {
+      console.error("Không tìm thấy ô trả lời:", index);
+      return;
+    }
+
+    // Dừng phiên cũ nếu còn tồn tại.
+    if (existingSession) {
+      try {
+        existingSession.recognition.abort();
+      } catch (error) {}
+      voiceSessions.delete(index);
+    }
+
+    const recognition = new Recognition();
+
+    recognition.lang = "vi-VN";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    const session = {
+      recognition,
+      stopped: false,
+      baseText: field.value.trim(),
+      finalTranscript: ""
+    };
+
+    voiceSessions.set(index, session);
+
+    updateVoiceUI(
+      index,
+      "Đang khởi động micro...",
+      "⏹️ Dừng micro",
+      true
+    );
+
+    recognition.onstart = () => {
+      if (session.stopped) return;
+
+      updateVoiceUI(
+        index,
+        "🔴 Đang nghe... Em hãy bắt đầu nói.",
+        "⏹️ Dừng micro",
+        true
+      );
+    };
+
+    recognition.onresult = event => {
+      let finalText = "";
+      let interimText = "";
+
+      for (let i = 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        const transcript = result[0]?.transcript || "";
+
+        if (result.isFinal) {
+          finalText += transcript + " ";
+        } else {
+          interimText += transcript + " ";
+        }
+      }
+
+      session.finalTranscript =
+        cleanSpeechTranscript(finalText);
+
+      const interim = cleanSpeechTranscript(interimText);
+
+      const parts = [
+        session.baseText,
+        session.finalTranscript,
+        interim
+      ].filter(Boolean);
+
+      field.value = parts.join(" ").trim();
+
+      updateVoiceUI(
+        index,
+        interim
+          ? "🔴 Đang nhận diện: " + interim
+          : "🔴 Micro đang hoạt động.",
+        "⏹️ Dừng micro",
+        true
+      );
+    };
+
+    recognition.onerror = event => {
+      console.error(
+        "Voice Check error:",
+        event.error
+      );
+
+      if (event.error === "not-allowed" ||
+          event.error === "service-not-allowed") {
+        updateVoiceUI(
+          index,
+          "Micro chưa được cấp quyền. Hãy cho phép trình duyệt sử dụng micro.",
+          "🎙️ Thử lại",
+          false
+        );
+      } else if (event.error === "no-speech") {
+        updateVoiceUI(
+          index,
+          "Chưa nhận được giọng nói. Em có thể thử lại.",
+          "🎙️ Bắt đầu nói",
+          false
+        );
+      } else if (event.error !== "aborted") {
+        updateVoiceUI(
+          index,
+          "Có lỗi khi nhận diện giọng nói. Em hãy thử lại.",
+          "🎙️ Thử lại",
+          false
+        );
+      }
+    };
+
+    recognition.onend = () => {
+      const currentField = $(`ssAnswer_${index}`);
+
+      // Giữ lại nội dung cuối cùng đã nhận diện.
+      if (currentField) {
+        const parts = [
+          session.baseText,
+          session.finalTranscript
+        ].filter(Boolean);
+
+        currentField.value = parts.join(" ").trim();
+      }
+
+      if (voiceSessions.get(index) === session) {
+        voiceSessions.delete(index);
+      }
+
+      updateVoiceUI(
+        index,
+        "Đã kết thúc nhận diện giọng nói.",
+        "🎙️ Bắt đầu nói",
+        false
+      );
+    };
+
+    try {
+      recognition.start();
+    } catch (error) {
+      console.error("Không thể khởi động micro:", error);
+
+      voiceSessions.delete(index);
+
+      updateVoiceUI(
+        index,
+        "Không thể khởi động micro. Em hãy thử lại.",
+        "🎙️ Thử lại",
+        false
+      );
+    }
+  }
+
+  /* =====================================================
+     3. CSS
+  ===================================================== */
 
   function addStyles() {
     if ($("ssStudentExamStyles")) return;
@@ -136,6 +409,7 @@
         margin-top: 8px;
         outline: none;
         font: inherit;
+        box-sizing: border-box;
       }
 
       .ss-exam-input:focus {
@@ -152,13 +426,48 @@
         font-weight: 700;
         cursor: pointer;
       }
+
+      .ss-voice-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .ss-voice-btn {
+        border: 1px solid #ddd6fe;
+        background: #f5f3ff;
+        color: #6d28d9;
+        border-radius: 11px;
+        padding: 9px 13px;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .ss-voice-btn:hover {
+        background: #ede9fe;
+      }
+
+      .ss-voice-btn.is-recording {
+        background: #fee2e2;
+        color: #b91c1c;
+        border-color: #fecaca;
+      }
+
+      .ss-voice-status {
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.5;
+      }
     `;
 
     document.head.appendChild(style);
   }
 
   /* =====================================================
-     1. TẢI ĐỀ
+     4. TẢI ĐỀ TỪ FIRESTORE
   ===================================================== */
 
   async function loadIntoBank(subject) {
@@ -168,9 +477,14 @@
     const current = SUBJECTS[subject];
 
     if (!current) {
-      console.warn("Student Exams: Mã môn không hợp lệ:", subject);
+      console.warn(
+        "Student Exams: Mã môn không hợp lệ:",
+        subject
+      );
       return;
     }
+
+    stopAllVoice();
 
     lastSubject = subject;
 
@@ -331,7 +645,7 @@
   }
 
   /* =====================================================
-     2. HIỂN THỊ ĐỀ
+     5. HIỂN THỊ ĐỀ
   ===================================================== */
 
   function startExam(exam) {
@@ -342,6 +656,8 @@
       alert("Đề thi này chưa có câu hỏi.");
       return;
     }
+
+    stopAllVoice();
 
     selectedExam = exam;
     submitting = false;
@@ -408,15 +724,31 @@
       </form>
     `;
 
-    $("ssExamBack")?.addEventListener("click", backToBank);
+    $("ssExamBack")?.addEventListener(
+      "click",
+      backToBank
+    );
 
     $("ssStudentExamForm")?.addEventListener(
       "submit",
       submitExam
     );
 
+    // Gắn sự kiện Voice Check cho câu trả lời ngắn và tự luận.
+    content.querySelectorAll("[data-voice-index]")
+      .forEach(button => {
+        button.addEventListener("click", () => {
+          const index = Number(button.dataset.voiceIndex);
+          startVoice(index);
+        });
+      });
+
     content.scrollTop = 0;
   }
+
+  /* =====================================================
+     6. HIỂN THỊ TỪNG DẠNG CÂU HỎI
+  ===================================================== */
 
   function renderQuestion(q, index) {
     const id = String(q.id ?? `q${index + 1}`);
@@ -506,21 +838,59 @@
     else if (type === "short") {
       body = `
         <input
+          type="text"
+          id="ssAnswer_${index}"
           class="ss-exam-input"
           name="answer_${safeId}"
           placeholder="Nhập câu trả lời của em"
+          autocomplete="off"
         >
+
+        <div class="ss-voice-row">
+          <button
+            type="button"
+            class="ss-voice-btn"
+            data-voice-index="${index}"
+          >
+            🎙️ Bắt đầu nói
+          </button>
+
+          <span
+            class="ss-voice-status"
+            data-voice-status="${index}"
+          >
+            Có thể nhập câu trả lời hoặc sử dụng micro.
+          </span>
+        </div>
       `;
     }
 
     else if (type === "essay") {
       body = `
         <textarea
+          id="ssAnswer_${index}"
           class="ss-exam-input"
           name="answer_${safeId}"
           rows="7"
           placeholder="Nhập bài làm của em..."
         ></textarea>
+
+        <div class="ss-voice-row">
+          <button
+            type="button"
+            class="ss-voice-btn"
+            data-voice-index="${index}"
+          >
+            🎙️ Bắt đầu nói
+          </button>
+
+          <span
+            class="ss-voice-status"
+            data-voice-status="${index}"
+          >
+            Em có thể đọc câu trả lời để chuyển thành văn bản.
+          </span>
+        </div>
       `;
     }
 
@@ -562,7 +932,7 @@
   }
 
   /* =====================================================
-     3. THU THẬP BÀI LÀM
+     7. THU THẬP BÀI LÀM
   ===================================================== */
 
   function getFieldValue(form, name) {
@@ -623,7 +993,7 @@
   }
 
   /* =====================================================
-     4. NỘP BÀI
+     8. NỘP BÀI
   ===================================================== */
 
   async function submitExam(event) {
@@ -653,7 +1023,10 @@
     }
 
     try {
+      // Lấy nội dung hiện có trước khi dừng các phiên micro.
       const answers = collectAnswers(form);
+
+      stopAllVoice();
 
       const attempt = {
         examId: selectedExam.id,
@@ -718,10 +1091,12 @@
   }
 
   /* =====================================================
-     5. QUAY LẠI NGÂN HÀNG ĐỀ
+     9. QUAY LẠI NGÂN HÀNG ĐỀ
   ===================================================== */
 
   function backToBank() {
+    stopAllVoice();
+
     selectedExam = null;
 
     const subject = window.getCurrentStudySubject
@@ -746,16 +1121,21 @@
   }
 
   /* =====================================================
-     6. KHỞI ĐỘNG
+     10. KHỞI ĐỘNG
   ===================================================== */
 
   addStyles();
 
   window.StudentExams = {
     loadIntoBank,
-    startExam
+    startExam,
+    startVoice,
+    stopVoice,
+    cleanSpeechTranscript
   };
 
-  console.log("Study Studio: Student Exams v2.1 ready.");
+  console.log(
+    "Study Studio: Student Exams v2.2 ready."
+  );
 
 })();

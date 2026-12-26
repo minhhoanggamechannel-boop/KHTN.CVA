@@ -1,78 +1,49 @@
 
 /* =========================================================
    STUDY STUDIO — STUDENT EXAMS
-   Version 3.0
-   Firebase Exam Loading • Exam Taking • Voice Check
-   Secure Submission • Student Attempts
+   Version 2.2
+   - Tải đề Admin theo đúng môn và khối
+   - Hỗ trợ lớp 4 và lớp 9
+   - Hỗ trợ 4 dạng câu hỏi
+   - Voice Check cho câu trả lời ngắn và tự luận
+   - Lọc từ đệm trong giọng nói
+   - Nộp bài lên Firestore
+   - Không tải đáp án Admin về máy học sinh
 ========================================================= */
 
-(function () {
+(() => {
   "use strict";
-
-  /* =======================================================
-     1. FIREBASE CONNECTION
-  ======================================================= */
 
   const db = window.studyDB;
   const auth = window.studyAuth;
 
   if (!db || !auth) {
-    console.error(
-      "StudentExams: Firebase chưa được khởi tạo."
-    );
+    console.error("Student Exams: Firebase chưa sẵn sàng.");
     return;
   }
 
-  const EXAM_COLLECTION = "examSets";
-  const ATTEMPT_COLLECTION = "attempts";
+  const $ = id => document.getElementById(id);
 
   const SUBJECTS = {
-    math4: {
-      grade: "4",
-      subject: "math4",
-      name: "Toán 4"
-    },
-
-    vietnamese4: {
-      grade: "4",
-      subject: "vietnamese4",
-      name: "Tiếng Việt 4"
-    },
-
-    english4: {
-      grade: "4",
-      subject: "english4",
-      name: "Tiếng Anh 4"
-    },
-
-    science4: {
-      grade: "4",
-      subject: "science4",
-      name: "Khoa học 4"
-    },
-
+    math4: { grade: "4", label: "Toán 4" },
+    vietnamese4: { grade: "4", label: "Tiếng Việt 4" },
+    english4: { grade: "4", label: "Tiếng Anh 4" },
+    science4: { grade: "4", label: "Khoa học 4" },
     historyGeography4: {
       grade: "4",
-      subject: "historyGeography4",
-      name: "Lịch sử và Địa lí 4"
+      label: "Lịch sử và Địa lí 4"
     },
-
     khtn9: {
       grade: "9",
-      subject: "khtn9",
-      name: "Khoa học tự nhiên 9"
+      label: "Khoa học tự nhiên 9"
     },
-
     history9: {
       grade: "9",
-      subject: "history9",
-      name: "Lịch sử 9"
+      label: "Lịch sử 9"
     },
-
     geography9: {
       grade: "9",
-      subject: "geography9",
-      name: "Địa lí 9"
+      label: "Địa lí 9"
     }
   };
 
@@ -83,146 +54,79 @@
     essay: "Tự luận"
   };
 
-  let lastSubject = null;
-  let lastMode = "mcq";
-
-  let currentExam = null;
-  let currentExamQuestions = [];
-
-  let loadingVersion = 0;
-  let examSubmitting = false;
-
-  const voiceSessions = new Map();
-
-  /* =======================================================
-     2. UTILITIES
-  ======================================================= */
-
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
+  const escapeHTML = value =>
+    String(value ?? "").replace(/[&<>"']/g, char => ({
       "&": "&amp;",
       "<": "&lt;",
       ">": "&gt;",
       '"': "&quot;",
       "'": "&#039;"
     })[char]);
+
+  let selectedExam = null;
+  let submitting = false;
+  let loadVersion = 0;
+  let lastSubject = "khtn9";
+
+  // Lưu các phiên nhận diện giọng nói theo số thứ tự câu.
+  const voiceSessions = new Map();
+
+  /* =====================================================
+     1. CHUẨN HÓA VĂN BẢN GIỌNG NÓI
+  ===================================================== */
+
+  function cleanSpeechTranscript(value) {
+    let text = String(value || "");
+
+    // Xóa từ đệm khi chúng đứng riêng.
+    // Không xóa những âm này khi nằm bên trong từ khác.
+    text = text.replace(
+      /(^|[\s,;:])(?:ừ+m*|ư+m*|ờ+|à+|uh+|um+)(?=$|[\s,;:.!?])/giu,
+      "$1"
+    );
+
+    // Xóa khoảng trắng thừa.
+    text = text.replace(/\s+/g, " ");
+
+    // Chuẩn hóa khoảng trắng trước dấu câu.
+    text = text.replace(/\s+([,.!?;:])/g, "$1");
+
+    // Không để nhiều dấu phẩy liên tiếp.
+    text = text.replace(/,{2,}/g, ",");
+
+    return text.trim();
   }
 
-  function normalizeText(value) {
-    return String(value ?? "")
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/đ/g, "d")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
+  /* =====================================================
+     2. VOICE CHECK
+  ===================================================== */
 
-  function getCurrentUser() {
-    return auth.currentUser || null;
-  }
-
-  function notify(message) {
-    if (typeof window.showToast === "function") {
-      window.showToast(message);
-    } else {
-      alert(message);
-    }
-  }
-
-  function getRecognitionAPI() {
-    return (
-      window.SpeechRecognition ||
+  function getSpeechRecognition() {
+    return window.SpeechRecognition ||
       window.webkitSpeechRecognition ||
-      null
+      null;
+  }
+
+  function updateVoiceUI(index, status, buttonText, active) {
+    const button = document.querySelector(
+      `[data-voice-index="${index}"]`
     );
-  }
 
-  function getSubjectInfo(subject) {
-    return SUBJECTS[subject] || null;
-  }
-
-  function getElement(id) {
-    return document.getElementById(id);
-  }
-
-  function makeId() {
-    return (
-      "q_" +
-      Date.now().toString(36) +
-      "_" +
-      Math.random().toString(36).slice(2, 8)
+    const statusElement = document.querySelector(
+      `[data-voice-status="${index}"]`
     );
-  }
 
-  function formatDate(timestamp) {
-    if (!timestamp) return "Chưa xác định";
-
-    try {
-      const date = timestamp.toDate
-        ? timestamp.toDate()
-        : new Date(timestamp);
-
-      return date.toLocaleString("vi-VN");
-    } catch (error) {
-      return "Chưa xác định";
+    if (button) {
+      button.textContent = buttonText;
+      button.classList.toggle("is-recording", Boolean(active));
+      button.setAttribute(
+        "aria-pressed",
+        active ? "true" : "false"
+      );
     }
-  }
 
-  /* =======================================================
-     3. VOICE CHECK
-  ======================================================= */
-
-  function cleanSpeechTranscript(text) {
-    return String(text || "")
-      .replace(
-        /\b(ừm|ưm|ờ|à|uh|um|hmm|hừm)\b/gi,
-        ""
-      )
-      .replace(/\s+([,.!?;:])/g, "$1")
-      .replace(/([,.!?;:])([^\s])/g, "$1 $2")
-      .replace(/[ \t]+/g, " ")
-      .trim();
-  }
-
-  function formatSpeechCommands(text) {
-    let value = String(text || "");
-
-    const commands = [
-      [/xuống dòng mới|xuống dòng/gi, "\n"],
-      [/gạch đầu dòng|đầu dòng/gi, "\n- "],
-      [/chấm than/gi, "!"],
-      [/chấm hỏi/gi, "?"],
-      [/hai chấm/gi, ":"],
-      [/chấm phẩy/gi, ";"],
-      [/dấu phẩy|phẩy/gi, ","],
-      [/chấm câu|dấu chấm|chấm/gi, "."]
-    ];
-
-    commands.forEach(([pattern, replacement]) => {
-      value = value.replace(pattern, replacement);
-    });
-
-    return cleanSpeechTranscript(value)
-      .replace(/[ \t]*\n[ \t]*/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-  }
-
-  function getVoiceElements(index) {
-    return {
-      input: getElement(`studentAnswer_${index}`),
-      start: getElement(`studentVoiceStart_${index}`),
-      stop: getElement(`studentVoiceStop_${index}`),
-      status: getElement(`studentVoiceStatus_${index}`)
-    };
-  }
-
-  function setVoiceStatus(index, message) {
-    const elements = getVoiceElements(index);
-
-    if (elements.status) {
-      elements.status.textContent = message;
+    if (statusElement) {
+      statusElement.textContent = status;
     }
   }
 
@@ -236,81 +140,92 @@
     try {
       session.recognition.stop();
     } catch (error) {
-      // Recognition đã dừng.
+      // Phiên có thể đã dừng trước đó.
     }
 
-    const elements = getVoiceElements(index);
-
-    elements.start?.classList.remove("hidden");
-    elements.stop?.classList.add("hidden");
-
-    if (elements.status) {
-      elements.status.textContent = "Đã dừng thu âm.";
-    }
-
-    voiceSessions.delete(index);
+    updateVoiceUI(
+      index,
+      "Đã dừng micro.",
+      "🎙️ Bắt đầu nói",
+      false
+    );
   }
 
   function stopAllVoice() {
-    [...voiceSessions.keys()].forEach(index => {
+    for (const index of voiceSessions.keys()) {
       stopVoice(index);
-    });
+    }
   }
 
   function startVoice(index) {
-    const Recognition = getRecognitionAPI();
-    const elements = getVoiceElements(index);
-
-    if (!elements.input) {
-      notify("Không tìm thấy ô nhập câu trả lời.");
-      return;
-    }
+    const Recognition = getSpeechRecognition();
 
     if (!Recognition) {
-      setVoiceStatus(
-        index,
-        "Trình duyệt chưa hỗ trợ Voice Check. Hãy thử Chrome hoặc Edge."
+      alert(
+        "Trình duyệt chưa hỗ trợ nhận diện giọng nói. " +
+        "Em hãy thử dùng Google Chrome hoặc Microsoft Edge."
       );
       return;
     }
 
-    if (voiceSessions.has(index)) {
+    const existingSession = voiceSessions.get(index);
+
+    // Nếu đang ghi âm thì nhấn nút để dừng.
+    if (existingSession && !existingSession.stopped) {
       stopVoice(index);
       return;
     }
 
-    stopAllVoice();
+    const field = $(`ssAnswer_${index}`);
+
+    if (!field) {
+      console.error("Không tìm thấy ô trả lời:", index);
+      return;
+    }
+
+    // Dừng phiên cũ nếu còn tồn tại.
+    if (existingSession) {
+      try {
+        existingSession.recognition.abort();
+      } catch (error) {}
+      voiceSessions.delete(index);
+    }
 
     const recognition = new Recognition();
-
-    const session = {
-      recognition,
-      stopped: false,
-      baseText: elements.input.value.trim(),
-      finalText: "",
-      interimText: ""
-    };
-
-    voiceSessions.set(index, session);
 
     recognition.lang = "vi-VN";
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
-    elements.start?.classList.add("hidden");
-    elements.stop?.classList.remove("hidden");
+    const session = {
+      recognition,
+      stopped: false,
+      baseText: field.value.trim(),
+      finalTranscript: ""
+    };
 
-    setVoiceStatus(index, "Đang nghe... Em hãy bắt đầu nói.");
+    voiceSessions.set(index, session);
+
+    updateVoiceUI(
+      index,
+      "Đang khởi động micro...",
+      "⏹️ Dừng micro",
+      true
+    );
+
+    recognition.onstart = () => {
+      if (session.stopped) return;
+
+      updateVoiceUI(
+        index,
+        "🔴 Đang nghe... Em hãy bắt đầu nói.",
+        "⏹️ Dừng micro",
+        true
+      );
+    };
 
     recognition.onresult = event => {
-      if (
-        session.stopped ||
-        voiceSessions.get(index) !== session
-      ) {
-        return;
-      }
-
       let finalText = "";
       let interimText = "";
 
@@ -325,688 +240,782 @@
         }
       }
 
-      session.finalText = formatSpeechCommands(finalText);
-      session.interimText = cleanSpeechTranscript(interimText);
+      session.finalTranscript =
+        cleanSpeechTranscript(finalText);
 
-      const combined = [
+      const interim = cleanSpeechTranscript(interimText);
+
+      const parts = [
         session.baseText,
-        session.finalText,
-        session.interimText
-      ].filter(Boolean).join("\n");
+        session.finalTranscript,
+        interim
+      ].filter(Boolean);
 
-      elements.input.value = combined;
-    };
+      field.value = parts.join(" ").trim();
 
-    recognition.onerror = event => {
-      if (session.stopped) return;
-
-      const messages = {
-        "not-allowed": "Micro chưa được cấp quyền.",
-        "service-not-allowed": "Trình duyệt không cho phép sử dụng micro.",
-        "no-speech": "Chưa nhận diện được giọng nói.",
-        "audio-capture": "Không tìm thấy micro.",
-        "network": "Lỗi mạng khi nhận diện giọng nói.",
-        "aborted": "Đã hủy nhận diện giọng nói."
-      };
-
-      setVoiceStatus(
+      updateVoiceUI(
         index,
-        messages[event.error] || `Lỗi: ${event.error}`
+        interim
+          ? "🔴 Đang nhận diện: " + interim
+          : "🔴 Micro đang hoạt động.",
+        "⏹️ Dừng micro",
+        true
       );
     };
 
-    recognition.onend = () => {
-      if (voiceSessions.get(index) !== session) return;
+    recognition.onerror = event => {
+      console.error(
+        "Voice Check error:",
+        event.error
+      );
 
-      voiceSessions.delete(index);
-
-      elements.start?.classList.remove("hidden");
-      elements.stop?.classList.add("hidden");
-
-      if (!session.stopped) {
-        elements.input.value = [
-          session.baseText,
-          session.finalText
-        ].filter(Boolean).join("\n");
-
-        setVoiceStatus(index, "Đã hoàn thành nhận diện giọng nói.");
+      if (event.error === "not-allowed" ||
+          event.error === "service-not-allowed") {
+        updateVoiceUI(
+          index,
+          "Micro chưa được cấp quyền. Hãy cho phép trình duyệt sử dụng micro.",
+          "🎙️ Thử lại",
+          false
+        );
+      } else if (event.error === "no-speech") {
+        updateVoiceUI(
+          index,
+          "Chưa nhận được giọng nói. Em có thể thử lại.",
+          "🎙️ Bắt đầu nói",
+          false
+        );
+      } else if (event.error !== "aborted") {
+        updateVoiceUI(
+          index,
+          "Có lỗi khi nhận diện giọng nói. Em hãy thử lại.",
+          "🎙️ Thử lại",
+          false
+        );
       }
+    };
+
+    recognition.onend = () => {
+      const currentField = $(`ssAnswer_${index}`);
+
+      // Giữ lại nội dung cuối cùng đã nhận diện.
+      if (currentField) {
+        const parts = [
+          session.baseText,
+          session.finalTranscript
+        ].filter(Boolean);
+
+        currentField.value = parts.join(" ").trim();
+      }
+
+      if (voiceSessions.get(index) === session) {
+        voiceSessions.delete(index);
+      }
+
+      updateVoiceUI(
+        index,
+        "Đã kết thúc nhận diện giọng nói.",
+        "🎙️ Bắt đầu nói",
+        false
+      );
     };
 
     try {
       recognition.start();
     } catch (error) {
+      console.error("Không thể khởi động micro:", error);
+
       voiceSessions.delete(index);
 
-      elements.start?.classList.remove("hidden");
-      elements.stop?.classList.add("hidden");
-
-      setVoiceStatus(
+      updateVoiceUI(
         index,
-        "Không thể bật micro. Hãy thử lại."
+        "Không thể khởi động micro. Em hãy thử lại.",
+        "🎙️ Thử lại",
+        false
       );
     }
   }
 
-  /* =======================================================
-     4. LOAD PUBLISHED EXAMS
-  ======================================================= */
+  /* =====================================================
+     3. CSS
+  ===================================================== */
+
+  function addStyles() {
+    if ($("ssStudentExamStyles")) return;
+
+    const style = document.createElement("style");
+    style.id = "ssStudentExamStyles";
+
+    style.textContent = `
+      .ss-published-section {
+        margin: 22px 0;
+        padding: 18px;
+        border: 1px solid #ddd6fe;
+        border-radius: 20px;
+        background: linear-gradient(135deg,#faf8ff,#f0fdfa);
+      }
+
+      .ss-published-card {
+        background: white;
+        border: 1px solid #e9e5f5;
+        border-radius: 15px;
+        padding: 16px;
+        margin-top: 12px;
+      }
+
+      .ss-published-btn {
+        border: 0;
+        border-radius: 12px;
+        padding: 11px 16px;
+        background: #7c3aed;
+        color: white;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .ss-published-btn:disabled {
+        opacity: .55;
+        cursor: not-allowed;
+      }
+
+      .ss-exam-question {
+        background: white;
+        border: 1px solid #e9e5f5;
+        border-radius: 16px;
+        padding: 16px;
+        margin: 14px 0;
+      }
+
+      .ss-exam-option {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 11px;
+        border: 1px solid #e9e5f5;
+        border-radius: 12px;
+        margin: 8px 0;
+        cursor: pointer;
+      }
+
+      .ss-exam-option:has(input:checked) {
+        background: #f3f0ff;
+        border-color: #8b5cf6;
+      }
+
+      .ss-exam-input {
+        width: 100%;
+        border: 1px solid #ddd6fe;
+        border-radius: 12px;
+        padding: 12px;
+        margin-top: 8px;
+        outline: none;
+        font: inherit;
+        box-sizing: border-box;
+      }
+
+      .ss-exam-input:focus {
+        border-color: #8b5cf6;
+        box-shadow: 0 0 0 3px #8b5cf622;
+      }
+
+      .ss-exam-back {
+        background: #f1f5f9;
+        color: #475569;
+        border: 0;
+        border-radius: 12px;
+        padding: 11px 16px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .ss-voice-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .ss-voice-btn {
+        border: 1px solid #ddd6fe;
+        background: #f5f3ff;
+        color: #6d28d9;
+        border-radius: 11px;
+        padding: 9px 13px;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .ss-voice-btn:hover {
+        background: #ede9fe;
+      }
+
+      .ss-voice-btn.is-recording {
+        background: #fee2e2;
+        color: #b91c1c;
+        border-color: #fecaca;
+      }
+
+      .ss-voice-status {
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+    `;
+
+    document.head.appendChild(style);
+  }
+
+  /* =====================================================
+     4. TẢI ĐỀ TỪ FIRESTORE
+  ===================================================== */
 
   async function loadIntoBank(subject) {
-    const version = ++loadingVersion;
-
-    lastSubject = subject;
-    lastMode =
-      typeof window.getCurrentBankMode === "function"
-        ? window.getCurrentBankMode()
-        : "mcq";
-
-    const container = getElement("bankContent");
-
+    const container = $("bankContent");
     if (!container) return;
 
-    const info = getSubjectInfo(subject);
+    const current = SUBJECTS[subject];
 
-    if (!info) {
-      console.warn("StudentExams: Môn học không hợp lệ:", subject);
+    if (!current) {
+      console.warn(
+        "Student Exams: Mã môn không hợp lệ:",
+        subject
+      );
       return;
     }
 
-    const section = document.createElement("section");
+    stopAllVoice();
 
-    section.id = "firebaseExamSection";
-    section.className = "mt-8 border-t pt-6";
+    lastSubject = subject;
+
+    addStyles();
+
+    const version = ++loadVersion;
+
+    let section = $("ssPublishedExamSection");
+
+    if (!section) {
+      section = document.createElement("section");
+      section.id = "ssPublishedExamSection";
+      section.className = "ss-published-section";
+      container.appendChild(section);
+    }
 
     section.innerHTML = `
-      <div class="flex items-center gap-3 mb-4">
-        <div class="text-2xl">☁️</div>
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">📋</span>
+
         <div>
           <h3 class="font-extrabold text-lg text-slate-800">
-            Đề thi từ hệ thống
+            Đề kiểm tra do giáo viên tạo
           </h3>
+
           <p class="text-xs text-slate-500">
-            Các đề đã được giáo viên xuất bản
+            Đề dành riêng cho ${escapeHTML(current.label)}
           </p>
         </div>
       </div>
 
-      <div class="text-sm text-slate-500 py-4">
+      <p class="text-sm text-slate-500 mt-3">
         Đang tải đề thi...
-      </div>
+      </p>
     `;
 
-    container.appendChild(section);
-
     try {
-      const snapshot = await db
-        .collection(EXAM_COLLECTION)
-        .where("grade", "==", info.grade)
-        .where("subject", "==", info.subject)
+      const snapshot = await db.collection("examSets")
+        .where("grade", "==", current.grade)
+        .where("subject", "==", subject)
         .where("status", "==", "published")
         .get();
 
-      if (version !== loadingVersion) return;
+      if (version !== loadVersion) return;
 
       const exams = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
       }));
 
-      renderExamList(exams, section);
+      renderExamList(exams, current, section);
 
     } catch (error) {
-      console.error("StudentExams: Lỗi tải đề:", error);
+      console.error("Student Exams:", error);
 
-      if (version !== loadingVersion) return;
+      if (version !== loadVersion) return;
 
       section.innerHTML = `
-        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4">
-          <h3 class="font-bold text-rose-700">
-            Không thể tải đề thi
-          </h3>
+        <h3 class="font-extrabold text-lg">
+          📋 Đề kiểm tra do giáo viên tạo
+        </h3>
 
-          <p class="text-sm text-rose-600 mt-2">
-            ${escapeHTML(error.message || "Đã xảy ra lỗi kết nối Firebase.")}
-          </p>
+        <p class="text-sm text-rose-600 mt-3">
+          Không tải được đề thi:
+          ${escapeHTML(error.message)}
+        </p>
 
-          <button
-            onclick="window.StudentExams.loadIntoBank('${escapeHTML(subject)}')"
-            class="mt-3 rounded-xl bg-rose-600 text-white px-4 py-2 text-sm font-bold"
-          >
-            Thử tải lại
-          </button>
-        </div>
+        <p class="text-xs text-slate-500 mt-2">
+          Nếu Firebase yêu cầu tạo chỉ mục, hãy kiểm tra liên kết
+          trong Console.
+        </p>
       `;
     }
   }
 
-  /* =======================================================
-     5. RENDER EXAM LIST
-  ======================================================= */
-
-  function renderExamList(exams, container) {
-    if (!container) return;
-
+  function renderExamList(exams, current, section) {
     if (!exams.length) {
-      container.innerHTML = `
-        <div class="rounded-2xl border border-dashed p-5 text-center">
-          <div class="text-3xl mb-3">📭</div>
+      section.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">📋</span>
 
-          <h3 class="font-extrabold text-slate-700">
-            Chưa có đề thi được xuất bản
+          <h3 class="font-extrabold text-lg">
+            Đề kiểm tra do giáo viên tạo
           </h3>
-
-          <p class="text-sm text-slate-500 mt-2">
-            Khi giáo viên xuất bản đề, đề sẽ xuất hiện tại đây.
-          </p>
         </div>
+
+        <p class="text-sm text-slate-500 mt-3">
+          Hiện chưa có đề được xuất bản cho
+          ${escapeHTML(current.label)}.
+        </p>
       `;
+
       return;
     }
 
-    container.innerHTML = `
-      <div class="space-y-3">
-        ${exams.map(exam => `
-          <article class="rounded-2xl border p-4 hover:border-violet-300 transition">
-            <div class="flex flex-wrap justify-between gap-2">
-              <div>
-                <h4 class="font-extrabold text-slate-800">
-                  ${escapeHTML(exam.title || "Đề thi chưa có tên")}
-                </h4>
+    section.innerHTML = `
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h3 class="font-extrabold text-lg">
+            📋 Đề kiểm tra do giáo viên tạo
+          </h3>
 
-                <p class="text-xs text-slate-500 mt-2">
-                  ${escapeHTML(exam.description || "Đề luyện tập")}
-                </p>
-              </div>
+          <p class="text-xs text-slate-500 mt-1">
+            ${exams.length} đề đã xuất bản
+          </p>
+        </div>
 
-              <span class="text-xs font-bold rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 h-fit">
-                Đã xuất bản
-              </span>
-            </div>
-
-            <div class="flex flex-wrap gap-3 text-xs text-slate-500 mt-4">
-              <span>📝 ${(exam.questions || []).length} câu</span>
-              <span>📚 ${escapeHTML(exam.subject || "")}</span>
-              ${
-                exam.duration
-                  ? `<span>⏱ ${escapeHTML(exam.duration)} phút</span>`
-                  : ""
-              }
-            </div>
-
-            <button
-              onclick="window.StudentExams.startExam('${escapeHTML(exam.id)}')"
-              class="mt-4 w-full sm:w-auto rounded-xl bg-violet-600 text-white px-5 py-3 text-sm font-bold"
-            >
-              Bắt đầu làm bài →
-            </button>
-          </article>
-        `).join("")}
+        <span class="text-xs font-bold text-violet-700 bg-violet-100 rounded-full px-3 py-2">
+          ${escapeHTML(current.label)}
+        </span>
       </div>
+
+      ${exams.map((exam, index) => `
+        <article class="ss-published-card">
+
+          <div class="flex justify-between items-start gap-3">
+            <div>
+              <h4 class="font-extrabold text-slate-800">
+                ${index + 1}. ${escapeHTML(exam.title || "Đề kiểm tra")}
+              </h4>
+
+              <p class="text-xs text-slate-500 mt-2">
+                ${
+                  Array.isArray(exam.questions)
+                    ? exam.questions.length
+                    : 0
+                } câu hỏi
+                • Lớp ${escapeHTML(exam.grade)}
+              </p>
+            </div>
+
+            <span class="text-xs text-emerald-700 bg-emerald-50 rounded-full px-2 py-1">
+              Đã xuất bản
+            </span>
+          </div>
+
+          <button
+            type="button"
+            class="ss-published-btn mt-4"
+            data-exam-index="${index}"
+          >
+            Bắt đầu làm bài →
+          </button>
+
+        </article>
+      `).join("")}
     `;
+
+    section.querySelectorAll("[data-exam-index]")
+      .forEach(button => {
+        button.addEventListener("click", () => {
+          const index = Number(button.dataset.examIndex);
+          const exam = exams[index];
+
+          if (exam) startExam(exam);
+        });
+      });
   }
 
-  /* =======================================================
-     6. START EXAM
-  ======================================================= */
+  /* =====================================================
+     5. HIỂN THỊ ĐỀ
+  ===================================================== */
 
-  async function startExam(examId) {
-    if (!examId) return;
+  function startExam(exam) {
+    if (
+      !Array.isArray(exam.questions) ||
+      !exam.questions.length
+    ) {
+      alert("Đề thi này chưa có câu hỏi.");
+      return;
+    }
 
     stopAllVoice();
 
-    const user = getCurrentUser();
+    selectedExam = exam;
+    submitting = false;
 
-    if (!user) {
-      notify("Em cần đăng nhập trước khi làm đề thi.");
-      return;
+    const content = $("bankContent");
+    if (!content) return;
+
+    if ($("bankTitle")) {
+      $("bankTitle").textContent =
+        exam.title || "Làm bài kiểm tra";
     }
 
-    try {
-      const doc = await db
-        .collection(EXAM_COLLECTION)
-        .doc(examId)
-        .get();
+    content.innerHTML = `
+      <div class="ss-published-card">
 
-      if (!doc.exists) {
-        notify("Đề thi không còn tồn tại.");
-        return;
-      }
+        <button
+          type="button"
+          id="ssExamBack"
+          class="ss-exam-back"
+        >
+          ← Quay lại ngân hàng đề
+        </button>
 
-      const exam = {
-        id: doc.id,
-        ...doc.data()
-      };
+        <h3 class="font-extrabold text-xl mt-4">
+          ${escapeHTML(exam.title || "Đề kiểm tra")}
+        </h3>
 
-      if (exam.status !== "published") {
-        notify("Đề thi này chưa được xuất bản.");
-        return;
-      }
+        <p class="text-sm text-slate-500 mt-2">
+          ${escapeHTML(
+            SUBJECTS[exam.subject]?.label || exam.subject
+          )}
+          • Lớp ${escapeHTML(exam.grade)}
+        </p>
 
-      const info = getSubjectInfo(lastSubject);
-
-      if (
-        !info ||
-        exam.grade !== info.grade ||
-        exam.subject !== info.subject
-      ) {
-        notify("Đề thi không thuộc môn học hiện tại.");
-        return;
-      }
-
-      currentExam = exam;
-      currentExamQuestions = Array.isArray(exam.questions)
-        ? exam.questions
-        : [];
-
-      if (!currentExamQuestions.length) {
-        notify("Đề thi chưa có câu hỏi.");
-        return;
-      }
-
-      examSubmitting = false;
-
-      renderExam();
-
-    } catch (error) {
-      console.error("StudentExams: Không thể mở đề:", error);
-
-      notify(
-        "Không thể mở đề thi. Hãy kiểm tra kết nối và quyền truy cập."
-      );
-    }
-  }
-
-  /* =======================================================
-     7. EXAM HTML
-  ======================================================= */
-
-  function renderExam() {
-    const container = getElement("bankContent");
-
-    if (!container || !currentExam) return;
-
-    const questions = currentExamQuestions;
-
-    container.innerHTML = `
-      <div class="space-y-5">
-
-        <div class="rounded-2xl bg-violet-50 border border-violet-100 p-5">
-          <button
-            onclick="window.StudentExams.backToBank()"
-            class="text-sm font-bold text-violet-600 mb-4"
-          >
-            ← Quay lại danh sách đề
-          </button>
-
-          <h2 class="font-extrabold text-xl text-slate-800">
-            ${escapeHTML(currentExam.title || "Bài kiểm tra")}
-          </h2>
-
-          <p class="text-sm text-slate-600 mt-2">
-            ${escapeHTML(currentExam.description || "")}
-          </p>
-
-          <div class="flex flex-wrap gap-3 mt-4 text-xs text-slate-500">
-            <span>${questions.length} câu hỏi</span>
-            ${
-              currentExam.duration
-                ? `<span>${escapeHTML(currentExam.duration)} phút</span>`
-                : ""
-            }
-          </div>
-        </div>
-
-        <div class="space-y-4">
-          ${questions.map((question, index) =>
-            renderQuestion(question, index)
-          ).join("")}
-        </div>
-
-        <div class="rounded-2xl border p-5">
-          <p class="text-sm text-slate-500 mb-4">
-            Hãy kiểm tra lại câu trả lời trước khi nộp bài.
-          </p>
-
-          <button
-            id="submitStudentExamBtn"
-            onclick="window.StudentExams.submitExam()"
-            class="w-full rounded-xl bg-violet-600 text-white py-4 font-extrabold"
-          >
-            Nộp bài thi
-          </button>
-        </div>
+        <p class="text-sm text-slate-500 mt-1">
+          Tổng số câu: ${exam.questions.length}
+        </p>
 
       </div>
+
+      <form id="ssStudentExamForm">
+
+        ${exam.questions.map((question, index) =>
+          renderQuestion(question, index)
+        ).join("")}
+
+        <div class="ss-published-card">
+
+          <button
+            type="submit"
+            id="ssStudentSubmit"
+            class="ss-published-btn w-full"
+          >
+            Nộp bài
+          </button>
+
+          <p class="text-xs text-slate-500 mt-3">
+            Hãy kiểm tra bài làm trước khi nộp.
+            Sau khi nộp, bài làm sẽ được lưu để chờ chấm.
+          </p>
+
+        </div>
+
+      </form>
     `;
 
-    const content = getElement("bankContent");
+    $("ssExamBack")?.addEventListener(
+      "click",
+      backToBank
+    );
 
-    if (content) {
-      content.scrollIntoView({
-        behavior: "smooth",
-        block: "start"
+    $("ssStudentExamForm")?.addEventListener(
+      "submit",
+      submitExam
+    );
+
+    // Gắn sự kiện Voice Check cho câu trả lời ngắn và tự luận.
+    content.querySelectorAll("[data-voice-index]")
+      .forEach(button => {
+        button.addEventListener("click", () => {
+          const index = Number(button.dataset.voiceIndex);
+          startVoice(index);
+        });
       });
-    }
+
+    content.scrollTop = 0;
   }
 
-  /* =======================================================
-     8. RENDER QUESTIONS
-  ======================================================= */
+  /* =====================================================
+     6. HIỂN THỊ TỪNG DẠNG CÂU HỎI
+  ===================================================== */
 
-  function renderQuestion(question, index) {
-    const type = question.type || "mcq";
-
-    const title = question.prompt || question.q || "";
-
-    const points = Number(question.points || 0);
+  function renderQuestion(q, index) {
+    const id = String(q.id ?? `q${index + 1}`);
+    const safeId = escapeHTML(id);
+    const type = q.type;
 
     let body = "";
 
     if (type === "mcq") {
-      body = renderMCQQuestion(question, index);
-    } else if (type === "tf") {
-      body = renderTFQuestion(question, index);
-    } else if (type === "short") {
-      body = renderTextQuestion(question, index, false);
-    } else if (type === "essay") {
-      body = renderTextQuestion(question, index, true);
-    } else {
+      const options = Array.isArray(q.options)
+        ? q.options
+        : [];
+
+      body = options.map((option, i) => {
+        const letter = String.fromCharCode(65 + i);
+
+        const optionText = typeof option === "object"
+          ? option.text ?? option.label ?? ""
+          : option;
+
+        return `
+          <label class="ss-exam-option">
+
+            <input
+              type="radio"
+              name="answer_${safeId}"
+              value="${letter}"
+            >
+
+            <span>
+              <b>${letter}.</b>
+              ${escapeHTML(optionText)}
+            </span>
+
+          </label>
+        `;
+      }).join("");
+    }
+
+    else if (type === "tf") {
+      body = (q.statements || []).map((statement, i) => {
+        const statementId = typeof statement === "object"
+          ? statement.id ?? String.fromCharCode(97 + i)
+          : String.fromCharCode(97 + i);
+
+        const statementText = typeof statement === "object"
+          ? statement.text ?? ""
+          : statement;
+
+        const safeStatementId = escapeHTML(statementId);
+
+        return `
+          <div class="ss-published-card">
+
+            <p class="text-sm leading-6">
+              <b>${escapeHTML(statementId)}.</b>
+              ${escapeHTML(statementText)}
+            </p>
+
+            <div class="flex gap-5 mt-3 text-sm">
+
+              <label>
+                <input
+                  type="radio"
+                  name="answer_${safeId}_${safeStatementId}"
+                  value="true"
+                >
+                Đúng
+              </label>
+
+              <label>
+                <input
+                  type="radio"
+                  name="answer_${safeId}_${safeStatementId}"
+                  value="false"
+                >
+                Sai
+              </label>
+
+            </div>
+
+          </div>
+        `;
+      }).join("");
+    }
+
+    else if (type === "short") {
+      body = `
+        <input
+          type="text"
+          id="ssAnswer_${index}"
+          class="ss-exam-input"
+          name="answer_${safeId}"
+          placeholder="Nhập câu trả lời của em"
+          autocomplete="off"
+        >
+
+        <div class="ss-voice-row">
+          <button
+            type="button"
+            class="ss-voice-btn"
+            data-voice-index="${index}"
+          >
+            🎙️ Bắt đầu nói
+          </button>
+
+          <span
+            class="ss-voice-status"
+            data-voice-status="${index}"
+          >
+            Có thể nhập câu trả lời hoặc sử dụng micro.
+          </span>
+        </div>
+      `;
+    }
+
+    else if (type === "essay") {
+      body = `
+        <textarea
+          id="ssAnswer_${index}"
+          class="ss-exam-input"
+          name="answer_${safeId}"
+          rows="7"
+          placeholder="Nhập bài làm của em..."
+        ></textarea>
+
+        <div class="ss-voice-row">
+          <button
+            type="button"
+            class="ss-voice-btn"
+            data-voice-index="${index}"
+          >
+            🎙️ Bắt đầu nói
+          </button>
+
+          <span
+            class="ss-voice-status"
+            data-voice-status="${index}"
+          >
+            Em có thể đọc câu trả lời để chuyển thành văn bản.
+          </span>
+        </div>
+      `;
+    }
+
+    else {
       body = `
         <p class="text-sm text-rose-600">
-          Loại câu hỏi chưa được hỗ trợ.
+          Dạng câu hỏi chưa được hỗ trợ:
+          ${escapeHTML(type)}
         </p>
       `;
     }
 
     return `
-      <article class="student-exam-card border rounded-2xl p-4 sm:p-5">
-        <div class="flex justify-between gap-3 mb-3">
-          <h3 class="font-extrabold text-slate-800">
-            Câu ${index + 1}
-          </h3>
+      <article class="ss-exam-question">
 
-          <span class="text-xs text-violet-600 font-bold">
-            ${points > 0 ? `${points} điểm` : ""}
+        <div class="flex justify-between gap-3">
+
+          <b>Câu ${index + 1}</b>
+
+          <span class="text-xs font-bold text-violet-600">
+            ${escapeHTML(TYPES[type] || "Câu hỏi")}
+            • ${escapeHTML(q.points ?? 0)} điểm
           </span>
+
         </div>
 
-        <p class="text-sm leading-7 text-slate-700 mb-4">
-          ${escapeHTML(title)}
+        <p class="mt-3 leading-7">
+          ${escapeHTML(
+            q.prompt ?? q.q ?? q.question ?? ""
+          )}
         </p>
 
-        ${body}
+        <div class="mt-3">
+          ${body}
+        </div>
+
       </article>
     `;
   }
 
-  /* =======================================================
-     9. MCQ
-  ======================================================= */
+  /* =====================================================
+     7. THU THẬP BÀI LÀM
+  ===================================================== */
 
-  function renderMCQQuestion(question, index) {
-    const options = Array.isArray(question.options)
-      ? question.options
-      : [];
+  function getFieldValue(form, name) {
+    const fields = form.elements.namedItem(name);
 
-    return `
-      <div class="space-y-2">
-        ${options.map((option, optionIndex) => {
-          const value =
-            typeof option === "object"
-              ? option.value ?? option.text ?? option.label ?? ""
-              : option;
+    if (!fields) return "";
 
-          const label = String.fromCharCode(65 + optionIndex);
+    if (
+      typeof RadioNodeList !== "undefined" &&
+      fields instanceof RadioNodeList
+    ) {
+      return fields.value || "";
+    }
 
-          return `
-            <label class="student-exam-option flex items-start gap-3 border rounded-xl p-3 cursor-pointer hover:border-violet-300">
-              <input
-                type="radio"
-                name="exam_mcq_${index}"
-                value="${escapeHTML(label)}"
-                class="mt-1 accent-violet-600"
-              >
-
-              <span class="text-sm leading-6">
-                <strong>${label}.</strong>
-                ${escapeHTML(value)}
-              </span>
-            </label>
-          `;
-        }).join("")}
-      </div>
-    `;
+    return fields.value || "";
   }
 
-  /* =======================================================
-     10. TRUE / FALSE
-  ======================================================= */
+  function collectAnswers(form) {
+    const result = {};
 
-  function renderTFQuestion(question, index) {
-    const statements = Array.isArray(question.statements)
-      ? question.statements
-      : [];
+    selectedExam.questions.forEach((q, index) => {
+      const id = String(q.id ?? `q${index + 1}`);
 
-    return `
-      <div class="space-y-3">
-        ${statements.map((statement, statementIndex) => {
-          const text =
-            typeof statement === "object"
-              ? statement.text ?? statement.statement ?? ""
-              : statement;
-
-          const id =
-            typeof statement === "object"
-              ? statement.id || `s${statementIndex}`
-              : `s${statementIndex}`;
-
-          const safeId = escapeHTML(id);
-
-          return `
-            <div class="rounded-xl bg-slate-50 p-3">
-              <p class="text-sm leading-6 mb-3">
-                <strong>${String.fromCharCode(97 + statementIndex)}.</strong>
-                ${escapeHTML(text)}
-              </p>
-
-              <div class="flex gap-3">
-                <label class="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="exam_tf_${index}_${safeId}"
-                    value="true"
-                    class="accent-violet-600"
-                  >
-                  Đúng
-                </label>
-
-                <label class="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="exam_tf_${index}_${safeId}"
-                    value="false"
-                    class="accent-violet-600"
-                  >
-                  Sai
-                </label>
-              </div>
-            </div>
-          `;
-        }).join("")}
-      </div>
-    `;
-  }
-
-  /* =======================================================
-     11. SHORT ANSWER / ESSAY
-  ======================================================= */
-
-  function renderTextQuestion(question, index, isEssay) {
-    const placeholder = isEssay
-      ? "Viết bài làm của em tại đây..."
-      : "Nhập câu trả lời...";
-
-    return `
-      <div>
-        <textarea
-          id="studentAnswer_${index}"
-          rows="${isEssay ? 7 : 3}"
-          placeholder="${placeholder}"
-          class="w-full border rounded-xl p-3 text-sm leading-7 outline-none focus:border-violet-500"
-        ></textarea>
-
-        <div class="flex flex-wrap gap-2 mt-3">
-          <button
-            id="studentVoiceStart_${index}"
-            onclick="window.StudentExams.startVoice(${index})"
-            class="rounded-xl bg-violet-600 text-white px-4 py-2.5 text-sm font-bold"
-          >
-            🎙 Voice Check
-          </button>
-
-          <button
-            id="studentVoiceStop_${index}"
-            onclick="window.StudentExams.stopVoice(${index})"
-            class="hidden rounded-xl bg-rose-100 text-rose-700 px-4 py-2.5 text-sm font-bold"
-          >
-            ■ Dừng mic
-          </button>
-        </div>
-
-        <p
-          id="studentVoiceStatus_${index}"
-          role="status"
-          class="text-xs text-slate-500 mt-2"
-        >
-          Có thể đọc câu trả lời bằng tiếng Việt.
-        </p>
-      </div>
-    `;
-  }
-
-  /* =======================================================
-     12. COLLECT ANSWERS
-  ======================================================= */
-
-  function collectAnswers() {
-    const answers = {};
-
-    currentExamQuestions.forEach((question, index) => {
-      const id = question.id || `question_${index}`;
-      const type = question.type || "mcq";
-
-      if (type === "mcq") {
-        const selected = document.querySelector(
-          `input[name="exam_mcq_${index}"]:checked`
-        );
-
-        answers[id] = selected ? selected.value : null;
+      if (
+        q.type === "mcq" ||
+        q.type === "short" ||
+        q.type === "essay"
+      ) {
+        result[id] = getFieldValue(
+          form,
+          `answer_${id}`
+        ).trim();
       }
 
-      if (type === "tf") {
-        const result = {};
+      else if (q.type === "tf") {
+        const statements = {};
 
-        (question.statements || []).forEach(
-          (statement, statementIndex) => {
-            const statementId =
-              typeof statement === "object"
-                ? statement.id || `s${statementIndex}`
-                : `s${statementIndex}`;
+        (q.statements || []).forEach((statement, i) => {
+          const statementId = typeof statement === "object"
+            ? statement.id ?? String.fromCharCode(97 + i)
+            : String.fromCharCode(97 + i);
 
-            const selected = document.querySelector(
-              `input[name="exam_tf_${index}_${CSS.escape(statementId)}"]:checked`
-            );
+          const value = getFieldValue(
+            form,
+            `answer_${id}_${statementId}`
+          );
 
-            result[statementId] = selected
-              ? selected.value === "true"
-              : null;
-          }
-        );
+          statements[statementId] = value === ""
+            ? null
+            : value === "true";
+        });
 
-        answers[id] = result;
-      }
-
-      if (type === "short" || type === "essay") {
-        const input = getElement(`studentAnswer_${index}`);
-
-        answers[id] = input
-          ? input.value.trim()
-          : "";
+        result[id] = statements;
       }
     });
 
-    return answers;
+    return result;
   }
 
-  /* =======================================================
-     13. VALIDATE ANSWERS
-  ======================================================= */
+  /* =====================================================
+     8. NỘP BÀI
+  ===================================================== */
 
-  function countAnswered(answers) {
-    let answered = 0;
+  async function submitExam(event) {
+    event.preventDefault();
 
-    currentExamQuestions.forEach((question, index) => {
-      const id = question.id || `question_${index}`;
-      const type = question.type || "mcq";
+    if (submitting || !selectedExam) return;
 
-      if (type === "mcq") {
-        if (answers[id] !== null) answered++;
-      }
-
-      if (type === "tf") {
-        const values = Object.values(answers[id] || {});
-
-        if (values.some(value => value !== null)) {
-          answered++;
-        }
-      }
-
-      if (type === "short" || type === "essay") {
-        if (String(answers[id] || "").trim()) {
-          answered++;
-        }
-      }
-    });
-
-    return answered;
-  }
-
-  /* =======================================================
-     14. SUBMIT EXAM
-  ======================================================= */
-
-  async function submitExam() {
-    if (examSubmitting) return;
-
-    const user = getCurrentUser();
+    const user = auth.currentUser;
 
     if (!user) {
-      notify("Phiên đăng nhập đã hết. Em hãy đăng nhập lại.");
+      alert("Em cần đăng nhập trước khi nộp bài.");
       return;
     }
 
-    if (!currentExam) {
-      notify("Không tìm thấy đề thi hiện tại.");
-      return;
-    }
+    if (!confirm("Em chắc chắn muốn nộp bài?")) return;
 
-    const answers = collectAnswers();
+    const form = $("ssStudentExamForm");
+    const button = $("ssStudentSubmit");
 
-    const answered = countAnswered(answers);
-    const total = currentExamQuestions.length;
+    if (!form) return;
 
-    const confirmed = window.confirm(
-      `Em đã trả lời ${answered}/${total} câu.\n\nEm có chắc chắn muốn nộp bài không?`
-    );
-
-    if (!confirmed) return;
-
-    examSubmitting = true;
-
-    stopAllVoice();
-
-    const button = getElement("submitStudentExamBtn");
+    submitting = true;
 
     if (button) {
       button.disabled = true;
@@ -1014,158 +1023,119 @@
     }
 
     try {
-      const payload = {
-        examId: currentExam.id,
-        examTitle: currentExam.title || "",
-        grade: String(currentExam.grade),
-        subject: currentExam.subject,
+      // Lấy nội dung hiện có trước khi dừng các phiên micro.
+      const answers = collectAnswers(form);
+
+      stopAllVoice();
+
+      const attempt = {
+        examId: selectedExam.id,
+        examTitle: selectedExam.title || "",
+        grade: String(selectedExam.grade),
+        subject: selectedExam.subject,
         studentId: user.uid,
         answers,
-        totalQuestions: total,
-        answeredQuestions: answered,
         status: "submitted",
         score: null,
-        submittedAt: firebase.firestore.FieldValue.serverTimestamp()
+        submittedAt:
+          firebase.firestore.FieldValue.serverTimestamp()
       };
 
-      await db
-        .collection(ATTEMPT_COLLECTION)
-        .add(payload);
+      await db.collection("attempts").add(attempt);
 
-      renderSubmittedResult(answered, total);
+      selectedExam = null;
 
-      notify("Nộp bài thành công!");
+      $("bankContent").innerHTML = `
+        <div class="ss-published-card text-center">
+
+          <div class="text-5xl mb-3">🎉</div>
+
+          <h3 class="font-extrabold text-xl text-emerald-600">
+            Nộp bài thành công!
+          </h3>
+
+          <p class="text-sm text-slate-500 mt-3">
+            Bài làm đã được lưu.
+            Kết quả sẽ được cập nhật sau khi chấm.
+          </p>
+
+          <button
+            type="button"
+            id="ssReturnToBank"
+            class="ss-published-btn mt-5"
+          >
+            Quay lại ngân hàng đề
+          </button>
+
+        </div>
+      `;
+
+      $("ssReturnToBank")?.addEventListener(
+        "click",
+        backToBank
+      );
 
     } catch (error) {
-      console.error("StudentExams: Lỗi nộp bài:", error);
+      console.error("Nộp bài thất bại:", error);
 
-      examSubmitting = false;
+      alert("Không thể nộp bài: " + error.message);
 
       if (button) {
         button.disabled = false;
-        button.textContent = "Nộp bài thi";
+        button.textContent = "Nộp bài";
       }
 
-      notify(
-        "Không thể nộp bài. Hãy kiểm tra đăng nhập và Firestore Rules."
-      );
+    } finally {
+      submitting = false;
     }
   }
 
-  /* =======================================================
-     15. SUBMITTED SCREEN
-  ======================================================= */
-
-  function renderSubmittedResult(answered, total) {
-    const container = getElement("bankContent");
-
-    if (!container) return;
-
-    container.innerHTML = `
-      <div class="rounded-3xl bg-emerald-50 border border-emerald-200 p-7 text-center">
-        <div class="text-5xl mb-4">🎉</div>
-
-        <h2 class="font-extrabold text-2xl text-emerald-800">
-          Nộp bài thành công!
-        </h2>
-
-        <p class="text-sm text-emerald-700 mt-3">
-          Hệ thống đã ghi nhận bài làm của em.
-        </p>
-
-        <div class="text-3xl font-extrabold text-emerald-700 my-5">
-          ${answered}/${total}
-        </div>
-
-        <p class="text-xs text-emerald-700">
-          Số câu đã trả lời
-        </p>
-
-        <p class="text-sm text-slate-600 mt-5">
-          Điểm số sẽ được cập nhật sau khi bài thi được chấm.
-        </p>
-
-        <button
-          onclick="window.StudentExams.backToBank()"
-          class="mt-6 rounded-xl bg-emerald-600 text-white px-6 py-3 font-bold"
-        >
-          Quay lại ngân hàng đề
-        </button>
-      </div>
-    `;
-  }
-
-  /* =======================================================
-     16. BACK TO BANK
-  ======================================================= */
+  /* =====================================================
+     9. QUAY LẠI NGÂN HÀNG ĐỀ
+  ===================================================== */
 
   function backToBank() {
     stopAllVoice();
 
-    currentExam = null;
-    currentExamQuestions = [];
-    examSubmitting = false;
+    selectedExam = null;
+
+    const subject = window.getCurrentStudySubject
+      ? window.getCurrentStudySubject()
+      : lastSubject;
+
+    const mode = window.getCurrentBankMode
+      ? window.getCurrentBankMode()
+      : "mcq";
+
+    lastSubject = SUBJECTS[subject]
+      ? subject
+      : lastSubject;
 
     if (typeof window.openBank === "function") {
-      window.openBank(lastSubject, lastMode);
+      window.openBank(lastSubject, mode);
+    } else {
+      console.error(
+        "Không tìm thấy hàm openBank trong app.js."
+      );
     }
   }
 
-  /* =======================================================
-     17. EXAM ATTEMPT HISTORY
-  ======================================================= */
+  /* =====================================================
+     10. KHỞI ĐỘNG
+  ===================================================== */
 
-  async function loadMyAttempts() {
-    const user = getCurrentUser();
-
-    if (!user) {
-      notify("Em cần đăng nhập để xem lịch sử bài thi.");
-      return [];
-    }
-
-    try {
-      const snapshot = await db
-        .collection(ATTEMPT_COLLECTION)
-        .where("studentId", "==", user.uid)
-        .get();
-
-      return snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-
-    } catch (error) {
-      console.error("StudentExams: Lỗi tải lịch sử:", error);
-
-      notify("Không thể tải lịch sử bài thi.");
-
-      return [];
-    }
-  }
-
-  /* =======================================================
-     18. PUBLIC API
-  ======================================================= */
+  addStyles();
 
   window.StudentExams = {
     loadIntoBank,
     startExam,
-    submitExam,
-    backToBank,
-
     startVoice,
     stopVoice,
-    stopAllVoice,
-    cleanSpeechTranscript,
-    formatSpeechCommands,
-
-    loadMyAttempts,
-
-    getCurrentExam: () => currentExam
+    cleanSpeechTranscript
   };
 
   console.log(
-    "Study Studio: Student Exams v3.0 đã sẵn sàng."
+    "Study Studio: Student Exams v2.2 ready."
   );
 
 })();

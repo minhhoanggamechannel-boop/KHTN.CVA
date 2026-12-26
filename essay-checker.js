@@ -1,24 +1,31 @@
 
 /* =========================================================
-   STUDY STUDIO - ESSAY CHECKER
-   Kiểm tra từ khóa + từng ý + toàn bài
-   Version 1.0
+   STUDY STUDIO — ESSAY CHECKER
+   Version 2.0
+   Rubric Analysis • Keyword Matching • Score Calculation
 ========================================================= */
 
 (function () {
   "use strict";
 
-  /* 1. CHUẨN HÓA VĂN BẢN */
+  /* =======================================================
+     1. NORMALIZE TEXT
+  ======================================================= */
+
   function normalize(text) {
     return String(text || "")
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/đ/g, "d")
-      .replace(/[.,;:!?()[\]{}"'“”‘’]/g, " ")
+      .replace(/[^a-z0-9\s.,%+\-]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
   }
+
+  /* =======================================================
+     2. ESCAPE HTML
+  ======================================================= */
 
   function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -30,360 +37,523 @@
     })[char]);
   }
 
-  /* 2. KIỂM TRA CỤM TỪ */
-  function containsPhrase(answer, phrase) {
-    const normalizedAnswer = normalize(answer);
+  /* =======================================================
+     3. KEYWORD MATCHING
+  ======================================================= */
+
+  function containsPhrase(text, phrase) {
+    const normalizedText = normalize(text);
     const normalizedPhrase = normalize(phrase);
 
-    if (!normalizedAnswer || !normalizedPhrase) return false;
+    if (!normalizedPhrase) return false;
 
-    return (` ${normalizedAnswer} `).includes(
-      ` ${normalizedPhrase} `
+    /*
+      Từ khóa một ký tự dễ gây nhận diện nhầm.
+      Không dùng chúng làm tiêu chí độc lập.
+    */
+    if (
+      normalizedPhrase.length === 1 &&
+      !/^\d$/.test(normalizedPhrase)
+    ) {
+      return false;
+    }
+
+    const escaped = normalizedPhrase.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
     );
+
+    const pattern = new RegExp(
+      `(^|\\s)${escaped}(?=\\s|$|[.,;:!?])`,
+      "i"
+    );
+
+    return pattern.test(normalizedText);
   }
 
-  function findMatchedPhrase(answer, phrases) {
-    for (const phrase of phrases || []) {
-      if (containsPhrase(answer, phrase)) return phrase;
-    }
-    return null;
-  }
+  /* =======================================================
+     4. ANALYZE KEYWORD GROUPS
+  ======================================================= */
 
-  /* 3. PHÂN TÍCH TỪNG NHÓM TỪ KHÓA */
-  function analyzeKeywordGroups(answer, criterion) {
-    let groups = [];
+  function analyzeKeywordGroups(answer, groups) {
+    const safeGroups = Array.isArray(groups)
+      ? groups
+      : [];
 
-    if (Array.isArray(criterion.keywordGroups)) {
-      groups = criterion.keywordGroups;
-    } else if (Array.isArray(criterion.keywords)) {
-      groups = criterion.keywords.map(keyword => [keyword]);
-    }
-
-    const results = groups.map((group, index) => {
-      const alternatives = Array.isArray(group) ? group : [group];
-      const matched = findMatchedPhrase(answer, alternatives);
-
+    if (!safeGroups.length) {
       return {
-        index,
-        phrases: alternatives,
-        matched,
-        found: Boolean(matched)
+        total: 0,
+        matched: 0,
+        ratio: 1,
+        missing: [],
+        matchedGroups: []
       };
+    }
+
+    let matched = 0;
+
+    const missing = [];
+    const matchedGroups = [];
+
+    safeGroups.forEach((group, index) => {
+      let alternatives = [];
+
+      if (Array.isArray(group)) {
+        alternatives = group;
+      } else if (typeof group === "string") {
+        alternatives = [group];
+      } else if (group && Array.isArray(group.alternatives)) {
+        alternatives = group.alternatives;
+      }
+
+      alternatives = alternatives
+        .filter(item => typeof item === "string")
+        .map(item => item.trim())
+        .filter(Boolean);
+
+      const found = alternatives.some(keyword =>
+        containsPhrase(answer, keyword)
+      );
+
+      if (found) {
+        matched++;
+
+        matchedGroups.push({
+          index,
+          alternatives
+        });
+      } else {
+        missing.push({
+          index,
+          alternatives
+        });
+      }
     });
 
-    const found = results.filter(item => item.found).length;
-
     return {
-      results,
-      found,
-      total: results.length,
-      ratio: results.length ? found / results.length : 0
+      total: safeGroups.length,
+      matched,
+      ratio: matched / safeGroups.length,
+      missing,
+      matchedGroups
     };
   }
 
-  /* 4. KIỂM TRA MỘT LUẬN ĐIỂM */
-  function analyzeCriterion(answer, criterion, index) {
-    const points = Math.max(0, Number(criterion.points) || 0);
+  /* =======================================================
+     5. ANALYZE ONE CRITERION
+  ======================================================= */
 
-    // Cách diễn đạt thay thế có thể đại diện cho toàn bộ ý.
-    const alternative = findMatchedPhrase(
-      answer,
-      criterion.alternatives || []
+  function analyzeCriterion(answer, criterion, rubricThreshold) {
+    const points = Math.max(
+      0,
+      Number(criterion.points) || 0
     );
 
-    const keywordResult = analyzeKeywordGroups(answer, criterion);
+    const groups =
+      criterion.keywords ||
+      criterion.groups ||
+      criterion.alternatives ||
+      [];
 
-    let ratio = keywordResult.ratio;
+    const result = analyzeKeywordGroups(answer, groups);
 
-    if (alternative) {
-      ratio = 1;
-    }
+    const threshold = Number.isFinite(
+      Number(criterion.threshold)
+    )
+      ? Number(criterion.threshold)
+      : rubricThreshold;
 
-    if (keywordResult.total === 0 && !alternative) {
-      ratio = 0;
-    }
-
-    const earned = points * ratio;
-    const threshold = Number(criterion.threshold ?? 0.8);
+    const earnedPoints = points * result.ratio;
 
     let status = "missing";
-    if (ratio >= threshold) status = "complete";
-    else if (ratio > 0) status = "partial";
+
+    if (result.ratio >= threshold) {
+      status = "complete";
+    } else if (result.ratio > 0) {
+      status = "partial";
+    }
+
+    const missingText = result.missing
+      .map(item => item.alternatives.join(" / "))
+      .filter(Boolean);
 
     return {
-      index,
-      title: criterion.title || `Ý ${index + 1}`,
+      name: criterion.name || criterion.title || "Tiêu chí",
+      description: criterion.description || "",
       points,
-      earned,
-      ratio,
+      earnedPoints,
+      ratio: result.ratio,
+      threshold,
       status,
-      alternative,
-      keywords: keywordResult.results,
-      keywordFound: keywordResult.found,
-      keywordTotal: keywordResult.total,
-      feedback:
-        status === "complete"
-          ? "Đã trình bày đủ ý chính."
-          : status === "partial"
-            ? "Đã có một phần nội dung, cần bổ sung."
-            : "Chưa tìm thấy nội dung cần thiết."
+      totalGroups: result.total,
+      matchedGroups: result.matched,
+      missing: missingText,
+      matched: result.matchedGroups
     };
   }
 
-  /* 5. KIỂM TRA TOÀN BÀI */
+  /* =======================================================
+     6. CHECK ESSAY
+  ======================================================= */
+
   function check(answer, rubric) {
     const text = String(answer || "").trim();
 
-    if (!text) {
+    if (!rubric || typeof rubric !== "object") {
       return {
-        success: false,
-        message: "Em chưa nhập nội dung bài làm.",
-        criteria: [],
+        valid: false,
+        message: "Chưa có rubric chấm điểm.",
         score: 0,
-        total: 0,
-        percent: 0
+        maxScore: 0,
+        percent: 0,
+        criteria: [],
+        suggestions: []
       };
     }
 
-    if (!rubric || !Array.isArray(rubric.criteria) ||
-        rubric.criteria.length === 0) {
+    const criteria = Array.isArray(rubric.criteria)
+      ? rubric.criteria
+      : [];
+
+    if (!criteria.length) {
       return {
-        success: false,
-        code: "RUBRIC_MISSING",
-        message: "Câu hỏi này chưa được thiết lập tiêu chí kiểm tra.",
-        criteria: [],
+        valid: false,
+        message: "Rubric chưa có tiêu chí chấm điểm.",
         score: 0,
-        total: 0,
-        percent: 0
+        maxScore: 0,
+        percent: 0,
+        criteria: [],
+        suggestions: []
       };
     }
 
-    const criteria = rubric.criteria.map((criterion, index) =>
-      analyzeCriterion(text, criterion, index)
+    const rubricThreshold = Number.isFinite(
+      Number(rubric.threshold)
+    )
+      ? Number(rubric.threshold)
+      : 0.8;
+
+    const safeThreshold = Math.min(
+      1,
+      Math.max(0, rubricThreshold)
     );
 
-    const total = criteria.reduce(
-      (sum, item) => sum + item.points, 0
+    const results = criteria.map(criterion =>
+      analyzeCriterion(text, criterion, safeThreshold)
     );
 
-    const score = criteria.reduce(
-      (sum, item) => sum + item.earned, 0
+    const maxScore = results.reduce(
+      (sum, item) => sum + item.points,
+      0
     );
 
-    const percent = total
-      ? Math.round((score / total) * 100)
+    const rawScore = results.reduce(
+      (sum, item) => sum + item.earnedPoints,
+      0
+    );
+
+    const score = Math.round(rawScore * 100) / 100;
+
+    const percent = maxScore > 0
+      ? Math.round((score / maxScore) * 100)
       : 0;
 
-    const complete = criteria.filter(
+    const complete = results.filter(
       item => item.status === "complete"
     ).length;
 
-    const partial = criteria.filter(
+    const partial = results.filter(
       item => item.status === "partial"
     ).length;
 
-    const missing = criteria.filter(
+    const missing = results.filter(
       item => item.status === "missing"
     ).length;
 
-    const suggestions = criteria
-      .filter(item => item.status !== "complete")
-      .map(item => item.title);
+    const suggestions = [];
+
+    results.forEach(item => {
+      if (item.missing.length) {
+        suggestions.push({
+          criterion: item.name,
+          missing: item.missing
+        });
+      }
+    });
+
+    let message = "Em cần bổ sung thêm các ý quan trọng.";
+
+    if (percent >= 90) {
+      message = "Bài làm đã đáp ứng phần lớn các tiêu chí.";
+    } else if (percent >= 70) {
+      message = "Bài làm khá tốt, nhưng vẫn còn một số ý cần bổ sung.";
+    } else if (percent >= 40) {
+      message = "Bài làm đã có một số ý đúng, cần phát triển thêm.";
+    }
+
+    if (!text) {
+      message = "Em chưa nhập nội dung bài làm.";
+    }
 
     return {
-      success: true,
-      score: Number(score.toFixed(2)),
-      total,
+      valid: true,
+      message,
+      score,
+      maxScore,
       percent,
       complete,
       partial,
       missing,
-      criteria,
+      criteria: results,
       suggestions,
-      wordCount: text.split(/\s+/).filter(Boolean).length,
-      message:
-        percent >= 90
-          ? "Bài làm đã đáp ứng hầu hết tiêu chí."
-          : percent >= 70
-            ? "Bài làm khá tốt nhưng vẫn còn ý cần bổ sung."
-            : percent >= 40
-              ? "Bài làm đã có một số kiến thức quan trọng."
-              : "Em cần ôn lại kiến thức và bổ sung các luận điểm."
+      threshold: safeThreshold
     };
   }
 
-  /* 6. TẠO GIAO DIỆN KẾT QUẢ */
-  function render(result) {
-    if (!result.success) {
-      return `
-        <div class="rounded-xl bg-amber-50 border border-amber-200 p-4">
-          <p class="font-bold text-amber-800">
-            ${escapeHTML(result.message)}
-          </p>
-        </div>
-      `;
-    }
+  /* =======================================================
+     7. STATUS CONFIG
+  ======================================================= */
 
-    const statusConfig = {
+  function getStatusConfig(status) {
+    const configs = {
       complete: {
         label: "Đạt",
         icon: "✓",
         color: "emerald"
       },
+
       partial: {
-        label: "Một phần",
+        label: "Chưa đủ ý",
         icon: "◐",
         color: "amber"
       },
+
       missing: {
-        label: "Thiếu",
-        icon: "✕",
+        label: "Chưa đạt",
+        icon: "○",
         color: "rose"
       }
     };
 
-    const criteriaHTML = result.criteria.map(item => {
-      const config = statusConfig[item.status];
+    return configs[status] || configs.missing;
+  }
 
-      const keywordHTML = item.keywords.length
-        ? `
-          <div class="mt-3 space-y-2">
-            ${item.keywords.map(keyword => `
-              <div class="flex items-start justify-between gap-3 text-xs">
-                <span class="text-slate-600">
-                  ${keyword.phrases.map(escapeHTML).join(" / ")}
-                </span>
-                <span class="font-bold ${
-                  keyword.found ? "text-emerald-700" : "text-rose-600"
-                }">
-                  ${keyword.found
-                    ? "✓ " + escapeHTML(keyword.matched)
-                    : "Chưa tìm thấy"}
-                </span>
-              </div>
-            `).join("")}
-          </div>
-        `
-        : "";
+  /* =======================================================
+     8. RENDER RESULT
+  ======================================================= */
+
+  function render(result) {
+    if (!result || !result.valid) {
+      return `
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4">
+          <p class="font-bold text-rose-700">
+            ${escapeHTML(result?.message || "Không thể chấm bài.")}
+          </p>
+        </div>
+      `;
+    }
+
+    const criteriaHTML = result.criteria.map(item => {
+      const config = getStatusConfig(item.status);
+
+      const percent = Math.round(item.ratio * 100);
+
+      const colorClasses = {
+        emerald: {
+          bg: "bg-emerald-50",
+          text: "text-emerald-700",
+          border: "border-emerald-200",
+          bar: "bg-emerald-500"
+        },
+
+        amber: {
+          bg: "bg-amber-50",
+          text: "text-amber-700",
+          border: "border-amber-200",
+          bar: "bg-amber-500"
+        },
+
+        rose: {
+          bg: "bg-rose-50",
+          text: "text-rose-700",
+          border: "border-rose-200",
+          bar: "bg-rose-500"
+        }
+      };
+
+      const colors = colorClasses[config.color];
 
       return `
-        <article class="border rounded-xl p-4 mb-3">
+        <article class="rounded-2xl border ${colors.border} ${colors.bg} p-4 mb-3">
+
           <div class="flex justify-between items-start gap-3">
+
             <div>
               <h4 class="font-bold text-slate-800">
-                ${escapeHTML(item.title)}
+                ${escapeHTML(item.name)}
               </h4>
-              <p class="text-xs text-slate-500 mt-1">
-                ${item.earned.toFixed(1)} / ${item.points} điểm tham khảo
-              </p>
+
+              ${
+                item.description
+                  ? `<p class="text-xs text-slate-500 mt-1">${escapeHTML(item.description)}</p>`
+                  : ""
+              }
             </div>
-            <span class="rounded-full px-3 py-1 text-xs font-bold
-              bg-${config.color}-100 text-${config.color}-700">
+
+            <span class="text-xs font-bold ${colors.text} whitespace-nowrap">
               ${config.icon} ${config.label}
             </span>
+
           </div>
 
-          <div class="h-2 rounded-full bg-slate-100 mt-3 overflow-hidden">
-            <div class="h-full bg-${config.color}-500 rounded-full"
-              style="width:${Math.round(item.ratio * 100)}%">
-            </div>
+          <div class="flex justify-between text-xs text-slate-500 mt-3">
+            <span>
+              ${item.matchedGroups}/${item.totalGroups} nhóm từ khóa
+            </span>
+
+            <strong>
+              ${item.earnedPoints.toFixed(2)}/${item.points} điểm
+            </strong>
           </div>
 
-          <p class="text-xs text-slate-600 mt-2">
-            ${escapeHTML(item.feedback)}
-          </p>
+          <div class="h-2 rounded-full bg-white overflow-hidden mt-2">
+            <div
+              class="h-full ${colors.bar} rounded-full"
+              style="width:${percent}%"
+            ></div>
+          </div>
 
-          ${keywordHTML}
+          ${
+            item.missing.length
+              ? `
+                <div class="mt-3 text-xs text-slate-600">
+                  <strong>Ý cần bổ sung:</strong>
+                  <ul class="list-disc pl-5 mt-1 space-y-1">
+                    ${item.missing.map(keyword => `
+                      <li>${escapeHTML(keyword)}</li>
+                    `).join("")}
+                  </ul>
+                </div>
+              `
+              : ""
+          }
+
         </article>
       `;
     }).join("");
 
     const suggestionsHTML = result.suggestions.length
       ? `
-        <div class="rounded-xl bg-amber-50 border border-amber-100 p-4 mt-4">
+        <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 mt-4">
           <h4 class="font-bold text-amber-800 mb-2">
-            Nội dung em nên bổ sung
+            💡 Gợi ý cải thiện
           </h4>
-          <ul class="list-disc pl-5 text-sm text-amber-900 space-y-1">
-            ${result.suggestions.map(item =>
-              `<li>${escapeHTML(item)}</li>`
-            ).join("")}
-          </ul>
+
+          ${result.suggestions.map(item => `
+            <div class="text-sm text-amber-900 mb-2">
+              <strong>${escapeHTML(item.criterion)}:</strong>
+              ${item.missing.map(escapeHTML).join(", ")}
+            </div>
+          `).join("")}
         </div>
       `
       : `
-        <div class="rounded-xl bg-emerald-50 p-4 mt-4 text-emerald-800">
-          ✓ Em đã đáp ứng tất cả tiêu chí được thiết lập!
+        <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 mt-4">
+          <p class="text-sm font-bold text-emerald-700">
+            🎉 Em đã đáp ứng đầy đủ các nhóm từ khóa trong rubric.
+          </p>
         </div>
       `;
 
     return `
-      <section class="space-y-4">
+      <div class="essay-checker-result space-y-4">
 
-        <div class="rounded-2xl bg-violet-50 border border-violet-100 p-5">
-          <div class="text-xs font-bold text-violet-600">
-            ESSAY CHECKER
-          </div>
+        <div class="rounded-2xl bg-violet-50 border border-violet-200 p-5">
 
-          <div class="flex items-center justify-between gap-3 mt-2">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+
             <div>
-              <div class="text-sm text-slate-600">
-                Mức độ hoàn thành
-              </div>
+              <p class="text-sm font-bold text-violet-700">
+                KẾT QUẢ PHÂN TÍCH
+              </p>
+
+              <p class="text-sm text-slate-600 mt-2">
+                ${escapeHTML(result.message)}
+              </p>
+            </div>
+
+            <div class="text-right">
               <div class="text-3xl font-extrabold text-violet-700">
-                ${result.percent}%
+                ${result.score}/${result.maxScore}
+              </div>
+
+              <div class="text-xs text-slate-500">
+                ${result.percent}% tiêu chí từ khóa
               </div>
             </div>
 
-            <div class="text-right text-sm">
-              <div class="font-bold text-emerald-700">
-                ${result.complete} ý đạt
-              </div>
-              <div class="font-bold text-amber-700">
-                ${result.partial} ý một phần
-              </div>
-              <div class="font-bold text-rose-700">
-                ${result.missing} ý thiếu
-              </div>
-            </div>
           </div>
 
-          <div class="h-3 rounded-full bg-white mt-4 overflow-hidden">
-            <div class="h-full bg-violet-500 rounded-full"
-              style="width:${result.percent}%">
-            </div>
-          </div>
+          <div class="grid grid-cols-3 gap-2 mt-5 text-center">
 
-          <p class="text-sm text-slate-600 mt-3">
-            ${escapeHTML(result.message)}
-          </p>
+            <div class="rounded-xl bg-white p-3">
+              <div class="font-extrabold text-emerald-600">
+                ${result.complete}
+              </div>
+              <div class="text-xs text-slate-500">Đạt</div>
+            </div>
+
+            <div class="rounded-xl bg-white p-3">
+              <div class="font-extrabold text-amber-600">
+                ${result.partial}
+              </div>
+              <div class="text-xs text-slate-500">Chưa đủ</div>
+            </div>
+
+            <div class="rounded-xl bg-white p-3">
+              <div class="font-extrabold text-rose-600">
+                ${result.missing}
+              </div>
+              <div class="text-xs text-slate-500">Chưa đạt</div>
+            </div>
+
+          </div>
         </div>
 
         <div>
           <h3 class="font-extrabold text-slate-800 mb-3">
-            Phân tích từng luận điểm
+            Phân tích từng tiêu chí
           </h3>
+
           ${criteriaHTML}
         </div>
 
         ${suggestionsHTML}
 
-        <p class="text-xs text-slate-500 leading-5">
-          Điểm và tỷ lệ trên là kết quả đối chiếu theo tiêu chí đã khai báo,
-          không phải điểm chấm chính thức. Hệ thống có thể bỏ sót cách diễn
-          đạt mới hoặc từ khóa xuất hiện sai ngữ cảnh.
+        <p class="text-xs text-slate-400 leading-5">
+          Lưu ý: Đây là kết quả phân tích tự động dựa trên từ khóa trong rubric.
+          Hệ thống có thể chưa nhận diện được cách diễn đạt tương đương hoặc
+          những ý đúng nhưng không trùng từ khóa. Kết quả không thay thế việc
+          giáo viên chấm và đánh giá toàn bộ bài viết.
         </p>
 
-      </section>
+      </div>
     `;
   }
 
-  /* 7. CÔNG KHAI API */
+  /* =======================================================
+     9. PUBLIC API
+  ======================================================= */
+
   window.EssayChecker = {
+    normalize,
+    containsPhrase,
+    analyzeKeywordGroups,
+    analyzeCriterion,
     check,
-    render,
-    normalize
+    render
   };
 
-  console.log("Essay Checker đã sẵn sàng.");
+  console.log("Study Studio: Essay Checker v2.0 đã sẵn sàng.");
+
 })();

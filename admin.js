@@ -283,137 +283,86 @@
      6. ADMIN PANEL
   ======================================================= */
 
-  function createPanel() {
-    if ($("ssAdminPanel")) return;
+ 
+function createPanel() {
+  let panel = $("ssAdminPanel");
 
-    const panel = document.createElement("div");
+  // Xóa panel cũ nếu thiếu khu vực dashboard.
+  if (panel && !panel.querySelector("#ssAdminDashboard")) {
+    panel.remove();
+    panel = null;
+  }
 
-    panel.id = "ssAdminPanel";
+  if (panel) return;
 
-    panel.style.cssText = `
-      display:none;
-      position:fixed;
-      inset:0;
-      z-index:9999;
-      background:rgba(15,23,42,.75);
-      overflow-y:auto;
-      padding:20px;
+  panel = document.createElement("div");
+  panel.id = "ssAdminPanel";
+
+  panel.style.cssText = `
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:99999;
+    background:rgba(15,23,42,.75);
+    overflow-y:auto;
+    padding:20px;
+    box-sizing:border-box;
+  `;
+
+  panel.innerHTML = `
+    <div style="
+      max-width:1150px;
+      margin:20px auto;
+      background:#fff;
+      border-radius:24px;
+      padding:25px;
+      color:#1e293b;
+      box-shadow:0 20px 70px rgba(0,0,0,.25);
       box-sizing:border-box;
-    `;
-
-    panel.innerHTML = `
+    ">
       <div style="
-        max-width:1150px;
-        margin:20px auto;
-        background:#fff;
-        border-radius:24px;
-        padding:25px;
-        color:#1e293b;
-        box-shadow:0 20px 70px rgba(0,0,0,.25);
-        box-sizing:border-box;
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        flex-wrap:wrap;
+        gap:12px;
+        margin-bottom:24px;
       ">
-
-        <div style="
-          display:flex;
-          justify-content:space-between;
-          align-items:center;
-          flex-wrap:wrap;
-          gap:12px;
-          margin-bottom:24px;
-        ">
-          <div>
-            <h2 style="font-size:25px;font-weight:800;margin:0">
-              🎓 Study Studio Admin
-            </h2>
-            <p style="color:#64748b;margin:5px 0 0">
-              Quản lý ngân hàng đề thi
-            </p>
-          </div>
-
-          <button id="ssAdminClose"
-            style="
-              border:0;
-              background:#fee2e2;
-              color:#991b1b;
-              padding:10px 15px;
-              border-radius:12px;
-              cursor:pointer;
-            ">
-            Đóng ✕
-          </button>
+        <div>
+          <h2 style="font-size:25px;font-weight:800;margin:0">
+            🎓 Study Studio Admin
+          </h2>
+          <p style="color:#64748b;margin:5px 0 0">
+            Quản lý ngân hàng đề thi
+          </p>
         </div>
 
-        <div id="ssAdminMessage"
-          style="margin-bottom:15px"></div>
-
-        <div id="ssAdminDashboard"></div>
-
+        <button id="ssAdminClose" type="button"
+          style="
+            border:0;
+            background:#fee2e2;
+            color:#991b1b;
+            padding:10px 15px;
+            border-radius:12px;
+            cursor:pointer;
+          ">
+          Đóng ✕
+        </button>
       </div>
-    `;
 
-    document.body.appendChild(panel);
+      <div id="ssAdminMessage" style="margin-bottom:15px"></div>
+      <div id="ssAdminDashboard"></div>
+    </div>
+  `;
 
-    $("ssAdminClose").addEventListener("click", closePanel);
+  document.body.appendChild(panel);
 
-    panel.addEventListener("click", event => {
-      if (event.target === panel) {
-        closePanel();
-      }
-    });
-  }
+  $("ssAdminClose").addEventListener("click", closePanel);
 
-  async function openPanel() {
-    if (!currentUser || !isAdmin) {
-      notify("Tài khoản không có quyền quản trị.", "error");
-      return;
-    }
-
-    createPanel();
-
-    const panel = $("ssAdminPanel");
-
-    if (!panel) {
-      notify("Không thể tạo giao diện Admin.", "error");
-      return;
-    }
-
-    panel.style.display = "block";
-
-    renderDashboard();
-    await loadExams();
-  }
-
-  function closePanel() {
-    const panel = $("ssAdminPanel");
-
-    if (panel) {
-      panel.style.display = "none";
-    }
-  }
-
-  function showMessage(message, type = "info") {
-    const element = $("ssAdminMessage");
-
-    if (!element) return;
-
-    const colors = {
-      info: "#dbeafe",
-      success: "#dcfce7",
-      error: "#fee2e2",
-      warning: "#fef3c7"
-    };
-
-    element.innerHTML = `
-      <div style="
-        padding:12px 15px;
-        border-radius:12px;
-        background:${colors[type] || colors.info};
-        color:#1e293b;
-      ">
-        ${escapeHTML(message)}
-      </div>
-    `;
-  }
+  panel.addEventListener("click", event => {
+    if (event.target === panel) closePanel();
+  });
+}
 
   /* =======================================================
      7. DASHBOARD

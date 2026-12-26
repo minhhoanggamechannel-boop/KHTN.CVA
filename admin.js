@@ -1,7 +1,7 @@
 
 /* =========================================================
    STUDY STUDIO — ADMIN DASHBOARD
-   ADMIN.JS — COMPLETE REBUILT VERSION 5.0
+   ADMIN.JS — COMPLETE FIXED VERSION 6.0
 
    Firebase Collections:
    - admins
@@ -22,7 +22,7 @@
   "use strict";
 
   /* =======================================================
-     1. FIREBASE
+     1. FIREBASE CONFIGURATION
   ======================================================= */
 
   const db = window.studyDB;
@@ -131,6 +131,14 @@
   }
 
   function formatError(error) {
+    if (error?.code === "permission-denied") {
+      return "Không có quyền truy cập Firestore. Hãy kiểm tra Firestore Rules.";
+    }
+
+    if (error?.code === "unavailable") {
+      return "Không thể kết nối Firestore. Hãy kiểm tra Internet.";
+    }
+
     return error?.message || String(error || "Lỗi không xác định.");
   }
 
@@ -139,7 +147,10 @@
       window.showToast(message, type);
     } else {
       console.log(`[Study Admin - ${type}]`, message);
-      alert(message);
+
+      if (type === "error" || type === "warning") {
+        alert(message);
+      }
     }
   }
 
@@ -227,7 +238,10 @@
     if (!button) return;
 
     if (loading) {
-      button.dataset.oldText = button.textContent;
+      if (!button.dataset.oldText) {
+        button.dataset.oldText = button.textContent;
+      }
+
       button.textContent = label || "Đang xử lý...";
       button.disabled = true;
       button.style.opacity = ".65";
@@ -237,6 +251,13 @@
       button.disabled = false;
       button.style.opacity = "1";
     }
+  }
+
+  function getTimestampValue(value) {
+    if (value?.toMillis) return value.toMillis();
+    if (value?.seconds) return value.seconds * 1000;
+    if (typeof value === "number") return value;
+    return 0;
   }
 
   /* =======================================================
@@ -315,7 +336,7 @@
       position:fixed;
       right:20px;
       bottom:20px;
-      z-index:9998;
+      z-index:99998;
       border:0;
       border-radius:16px;
       padding:13px 19px;
@@ -327,7 +348,6 @@
     `;
 
     button.addEventListener("click", openPanel);
-
     document.body.appendChild(button);
   }
 
@@ -335,28 +355,25 @@
     createAdminButton();
 
     const button = $("ssAdminButton");
-
-    if (button) {
-      button.style.display = "block";
-    }
+    if (button) button.style.display = "block";
   }
 
   function hideAdminButton() {
     const button = $("ssAdminButton");
-
-    if (button) {
-      button.style.display = "none";
-    }
+    if (button) button.style.display = "none";
   }
 
   /* =======================================================
-     6. ADMIN PANEL
+     6. CREATE ADMIN PANEL
   ======================================================= */
 
   function createPanel() {
     let panel = $("ssAdminPanel");
 
-    if (panel && !panel.querySelector("#ssAdminDashboard")) {
+    if (
+      panel &&
+      panel.dataset.adminLayout !== "6.0"
+    ) {
       panel.remove();
       panel = null;
     }
@@ -365,6 +382,7 @@
 
     panel = document.createElement("div");
     panel.id = "ssAdminPanel";
+    panel.dataset.adminLayout = "6.0";
 
     panel.style.cssText = `
       display:none;
@@ -373,20 +391,24 @@
       z-index:99999;
       background:rgba(15,23,42,.78);
       overflow-y:auto;
-      padding:15px;
+      overflow-x:hidden;
+      padding:clamp(8px,2vw,22px);
       box-sizing:border-box;
+      overscroll-behavior:contain;
     `;
 
     panel.innerHTML = `
-      <div style="
+      <div id="ssAdminContainer" style="
+        width:100%;
         max-width:1150px;
-        margin:15px auto;
+        margin:12px auto;
         background:#fff;
-        border-radius:24px;
-        padding:22px;
+        border-radius:22px;
+        padding:clamp(15px,3vw,28px);
         color:#1e293b;
         box-shadow:0 20px 70px rgba(0,0,0,.25);
         box-sizing:border-box;
+        min-height:200px;
       ">
 
         <div style="
@@ -394,36 +416,48 @@
           justify-content:space-between;
           align-items:center;
           flex-wrap:wrap;
-          gap:12px;
+          gap:15px;
           margin-bottom:22px;
         ">
 
           <div>
-            <h2 style="font-size:25px;font-weight:800;margin:0">
+            <div style="
+              color:#7c3aed;
+              font-size:11px;
+              font-weight:800;
+              letter-spacing:2px;
+            ">
+              STUDY STUDIO
+            </div>
+
+            <h2 style="
+              font-size:clamp(21px,3vw,27px);
+              font-weight:900;
+              margin:5px 0;
+            ">
               🎓 Study Studio Admin
             </h2>
 
-            <p style="color:#64748b;margin:5px 0 0">
+            <p style="color:#64748b;margin:0;font-size:14px">
               Quản lý ngân hàng đề thi
             </p>
           </div>
 
-          <button id="ssAdminClose" type="button"
-            style="
-              border:0;
-              background:#fee2e2;
-              color:#991b1b;
-              padding:10px 15px;
-              border-radius:12px;
-              cursor:pointer;
-              font-weight:700;
-            ">
+          <button id="ssAdminClose" type="button" style="
+            border:0;
+            background:#fee2e2;
+            color:#991b1b;
+            padding:11px 17px;
+            border-radius:12px;
+            cursor:pointer;
+            font-weight:800;
+          ">
             Đóng ✕
           </button>
+
         </div>
 
         <div id="ssAdminMessage" style="margin-bottom:15px"></div>
-
         <div id="ssAdminDashboard"></div>
 
       </div>
@@ -436,15 +470,15 @@
     panel.addEventListener("click", event => {
       if (event.target === panel) closePanel();
     });
+
+    panel.addEventListener("keydown", event => {
+      if (event.key === "Escape") closePanel();
+    });
   }
 
-  function closePanel() {
-    const panel = $("ssAdminPanel");
-
-    if (panel) {
-      panel.style.display = "none";
-    }
-  }
+  /* =======================================================
+     7. OPEN / CLOSE ADMIN PANEL
+  ======================================================= */
 
   async function openPanel() {
     if (!currentUser || !isAdmin) {
@@ -452,18 +486,20 @@
       return;
     }
 
-    createPanel();
-
-    const panel = $("ssAdminPanel");
-
-    if (!panel) {
-      notify("Không thể tạo giao diện Admin.", "error");
-      return;
-    }
-
-    panel.style.display = "block";
-
     try {
+      createPanel();
+
+      const panel = $("ssAdminPanel");
+
+      if (!panel) {
+        throw new Error("Không thể tạo giao diện Admin.");
+      }
+
+      panel.style.setProperty("display", "block", "important");
+      panel.style.setProperty("visibility", "visible", "important");
+
+      document.body.style.overflow = "hidden";
+
       renderDashboard();
 
       if (!$("ssAdminDashboard")) {
@@ -482,55 +518,99 @@
     }
   }
 
+  function closePanel() {
+    const panel = $("ssAdminPanel");
+
+    if (panel) {
+      panel.style.display = "none";
+    }
+
+    document.body.style.overflow = "";
+  }
+
   /* =======================================================
-     7. DASHBOARD
+     8. DASHBOARD
   ======================================================= */
 
   function renderDashboard() {
     const root = $("ssAdminDashboard");
     if (!root) return;
 
+    root.classList.remove("hidden");
+    root.classList.remove("ss-modal");
+
+    root.style.setProperty("display", "block", "important");
+    root.style.setProperty("visibility", "visible", "important");
+    root.style.setProperty("position", "relative");
+    root.style.setProperty("width", "100%");
+    root.style.setProperty("height", "auto");
+    root.style.setProperty("max-width", "100%");
+    root.style.setProperty("box-sizing", "border-box");
+
     root.innerHTML = `
       <div style="
         display:grid;
-        grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+        grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
         gap:12px;
-        margin-bottom:22px;
+        margin-bottom:25px;
+        width:100%;
       ">
 
         <button id="ssCreateExam"
-          style="${buttonStyle("#7c3aed")}">
+          style="${buttonStyle("#7c3aed")};min-height:48px">
           ＋ Tạo đề thi mới
         </button>
 
         <button id="ssExportBackup"
-          style="${buttonStyle("#0f766e")}">
+          style="${buttonStyle("#0f766e")};min-height:48px">
           ↓ Xuất dữ liệu JSON
         </button>
 
         <button id="ssImportBackup"
-          style="${buttonStyle("#2563eb")}">
+          style="${buttonStyle("#2563eb")};min-height:48px">
           ↑ Nhập dữ liệu JSON
         </button>
 
         <button id="ssRefreshExams"
-          style="${buttonStyle("#475569")}">
+          style="${buttonStyle("#475569")};min-height:48px">
           ↻ Tải lại danh sách
         </button>
 
       </div>
 
-      <div id="ssExamEditor"></div>
+      <div id="ssExamEditor" style="
+        width:100%;
+        box-sizing:border-box;
+      "></div>
 
-      <h3 style="
-        font-size:20px;
-        font-weight:800;
+      <div style="
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        flex-wrap:wrap;
+        gap:10px;
         margin:25px 0 15px;
       ">
-        📚 Danh sách đề thi
-      </h3>
 
-      <div id="ssExamList">
+        <h3 style="
+          font-size:20px;
+          font-weight:900;
+          margin:0;
+          color:#1e293b;
+        ">
+          📚 Danh sách đề thi
+        </h3>
+
+        <span style="color:#64748b;font-size:13px">
+          Quản lý đề kiểm tra
+        </span>
+
+      </div>
+
+      <div id="ssExamList" style="
+        width:100%;
+        box-sizing:border-box;
+      ">
         Đang tải dữ liệu...
       </div>
 
@@ -552,7 +632,7 @@
   }
 
   /* =======================================================
-     8. LOAD EXAMS
+     9. LOAD EXAMS
   ======================================================= */
 
   async function loadExams() {
@@ -575,9 +655,10 @@
       }));
 
       exams.sort((a, b) => {
-        const aTime = a.updatedAt?.toMillis?.() || 0;
-        const bTime = b.updatedAt?.toMillis?.() || 0;
-        return bTime - aTime;
+        return (
+          getTimestampValue(b.updatedAt) -
+          getTimestampValue(a.updatedAt)
+        );
       });
 
       renderExamList();
@@ -593,13 +674,19 @@
             background:#fee2e2;
             color:#991b1b;
           ">
-            Không thể tải đề thi:
-            ${escapeHTML(formatError(error))}
+            <strong>Không thể tải danh sách đề thi.</strong>
+            <p style="margin:7px 0 0">
+              ${escapeHTML(formatError(error))}
+            </p>
           </div>
         `;
       }
     }
   }
+
+  /* =======================================================
+     10. RENDER EXAM LIST
+  ======================================================= */
 
   function renderExamList() {
     const list = $("ssExamList");
@@ -731,7 +818,7 @@
   }
 
   /* =======================================================
-     9. CREATE EXAM
+     11. CREATE EXAM
   ======================================================= */
 
   function createNewExam() {
@@ -762,7 +849,7 @@
   }
 
   /* =======================================================
-     10. EXAM EDITOR
+     12. EXAM EDITOR
   ======================================================= */
 
   function renderEditor(exam) {
@@ -930,7 +1017,7 @@
   }
 
   /* =======================================================
-     11. QUESTION FORM
+     13. QUESTION FORM
   ======================================================= */
 
   function resetQuestionEditor() {
@@ -1021,6 +1108,10 @@
 
     renderQuestionExtra(existing);
   }
+
+  /* =======================================================
+     14. QUESTION TYPE FIELDS
+  ======================================================= */
 
   function renderQuestionExtra(existing = null) {
     const root = $("ssQuestionExtra");
@@ -1210,7 +1301,7 @@
   }
 
   /* =======================================================
-     12. ADD / EDIT QUESTION
+     15. ADD / EDIT QUESTION
   ======================================================= */
 
   function addQuestion() {
@@ -1358,7 +1449,7 @@
   }
 
   /* =======================================================
-     13. QUESTION LIST
+     16. QUESTION LIST
   ======================================================= */
 
   function renderQuestionList() {
@@ -1484,7 +1575,7 @@
   }
 
   /* =======================================================
-     14. VALIDATE EXAM
+     17. VALIDATE EXAM
   ======================================================= */
 
   function validateExam(exam) {
@@ -1585,7 +1676,7 @@
   }
 
   /* =======================================================
-     15. SAVE EXAM
+     18. SAVE EXAM
   ======================================================= */
 
   async function saveExam(status) {
@@ -1702,7 +1793,7 @@
   }
 
   /* =======================================================
-     16. EDIT EXAM
+     19. EDIT EXAM
   ======================================================= */
 
   async function editExam(id) {
@@ -1754,7 +1845,7 @@
   }
 
   /* =======================================================
-     17. DUPLICATE EXAM
+     20. DUPLICATE EXAM
   ======================================================= */
 
   async function duplicateExam(id) {
@@ -1823,7 +1914,7 @@
   }
 
   /* =======================================================
-     18. DELETE EXAM
+     21. DELETE EXAM
   ======================================================= */
 
   async function deleteExam(id) {
@@ -1853,7 +1944,7 @@
   }
 
   /* =======================================================
-     19. PRINT EXAM / ANSWER KEY
+     22. PRINT EXAM / ANSWER KEY
   ======================================================= */
 
   async function printExam(id, showAnswers = false) {
@@ -1945,6 +2036,9 @@
             <p><b>Đáp án:</b>
               ${escapeHTML(key.answers?.[q.id]?.answer || "")}
             </p>
+            <p><b>Đáp án chấp nhận:</b>
+              ${escapeHTML((key.answers?.[q.id]?.accepted || []).join(" | "))}
+            </p>
           `;
         } else {
           html += `<div style="height:70px"></div>`;
@@ -1991,6 +2085,7 @@
             font-family:Arial,sans-serif;
             max-width:800px;
             margin:35px auto;
+            padding:0 15px;
             line-height:1.6;
             color:#111;
           }
@@ -2008,6 +2103,7 @@
           @media print {
             body {
               margin:15mm;
+              padding:0;
             }
           }
         </style>
@@ -2038,7 +2134,7 @@
   }
 
   /* =======================================================
-     20. EXPORT BACKUP
+     23. EXPORT BACKUP
   ======================================================= */
 
   async function exportBackup() {
@@ -2052,7 +2148,7 @@
 
       const backup = {
         app: "Study Studio",
-        version: 5,
+        version: 6,
         exportedAt: new Date().toISOString(),
 
         exams: examSnapshot.docs.map(doc => ({
@@ -2092,7 +2188,7 @@
   }
 
   /* =======================================================
-     21. IMPORT BACKUP
+     24. IMPORT BACKUP
   ======================================================= */
 
   async function importBackup(event) {
@@ -2121,24 +2217,30 @@
         if (item?.id) keysById.set(item.id, item);
       });
 
+      const seenIds = new Set();
+
       for (const exam of backup.exams) {
         if (
           !exam ||
           typeof exam.id !== "string" ||
           !exam.id.trim() ||
           exam.id.includes("/") ||
+          seenIds.has(exam.id) ||
           typeof exam.title !== "string" ||
           !validSubject(String(exam.grade), exam.subject) ||
           !Array.isArray(exam.questions)
         ) {
-          throw new Error("Có đề thi không hợp lệ trong file sao lưu.");
+          throw new Error("Có đề thi không hợp lệ hoặc trùng ID trong file sao lưu.");
         }
+
+        seenIds.add(exam.id);
       }
 
       if (!confirm(
         `Nhập ${backup.exams.length} đề thi vào Firestore? Dữ liệu trùng ID sẽ được cập nhật.`
       )) return;
 
+      // 200 đề = tối đa 400 thao tác ghi trong một batch.
       for (let start = 0; start < backup.exams.length; start += 200) {
         const chunk = backup.exams.slice(start, start + 200);
         const batch = db.batch();
@@ -2192,7 +2294,7 @@
   }
 
   /* =======================================================
-     22. PUBLIC API
+     25. PUBLIC API
   ======================================================= */
 
   window.StudyAdmin = {
@@ -2213,7 +2315,7 @@
   };
 
   /* =======================================================
-     23. INITIALIZE
+     26. INITIALIZE
   ======================================================= */
 
   function initialize() {
@@ -2223,7 +2325,7 @@
       checkAdmin(auth.currentUser);
     }
 
-    console.log("Study Studio Admin v5.0 ready.");
+    console.log("Study Studio Admin v6.0 ready.");
   }
 
   if (document.readyState === "loading") {

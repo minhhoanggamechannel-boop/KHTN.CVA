@@ -216,8 +216,18 @@ function formatVoiceCommands(text) {
     value = value.replace(pattern, replacement);
   });
 
+  // Loại bỏ từ đệm khi chúng đứng riêng trong lời nói.
+  // Không xóa các từ nằm bên trong từ khác (ví dụ: "là", "quả").
+  // Hỗ trợ cả cách kéo dài âm: "ừmmm", "ờờ", "àà", "ummm".
+  value = value.replace(
+    /(^|[\s,;:])(?:ừ+m*|ư+m*|ờ+|à+|uh+|um+)(?=$|[\s,;:.!?])/giu,
+    "$1"
+  );
+
   return value
     .replace(/[ \t]+([,.!?;:])/g, "$1")
+    .replace(/([,;:]){2,}/g, "$1")
+    .replace(/\s+([,.!?;:])/g, "$1")
     .replace(/([,.!?;:])([^\s\n])/g, "$1 $2")
     .replace(/[ \t]*\n[ \t]*/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -788,8 +798,7 @@ function renderSocialContent() {
 
       </div>
     `;
-
-    return;
+         return;
   }
 
   const bank = getBank(currentSocialSubject);
@@ -1711,7 +1720,6 @@ function checkEssayAnswer(index) {
     block: "nearest"
   });
 }
-
 /* =========================================================
    16. MIC CHO TỪNG CÂU TỰ LUẬN
 ========================================================= */

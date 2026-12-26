@@ -131,34 +131,37 @@ function getBank(subject) {
 }
 
 function getSubjectKey(value) {
-  const text = String(value || "").toLowerCase();
+  const raw = String(value || "").trim();
+  const validKeys = [
+    "math4", "vietnamese4", "english4", "science4",
+    "historyGeography4", "khtn9", "history9", "geography9"
+  ];
 
-  if (
-    text.includes("khtn") ||
-    text.includes("khoa học")
-  ) {
-    return "khtn9";
+  if (validKeys.includes(raw)) return raw;
+
+  const text = normalizeText(raw);
+
+  if (text.includes("tieng viet")) return "vietnamese4";
+  if (text.includes("tieng anh")) return "english4";
+  if (text.includes("toan")) return "math4";
+  if (text.includes("lich su va dia li 4") || text.includes("lich su dia li 4")) {
+    return "historyGeography4";
   }
+  if (text.includes("khoa hoc 4")) return "science4";
+  if (text.includes("khoa hoc tu nhien") || text.includes("khtn")) return "khtn9";
+  if (text.includes("dia") || text.includes("geography")) return "geography9";
+  if (text.includes("su") || text.includes("history")) return "history9";
 
-  if (
-    text.includes("địa") ||
-    text.includes("geography")
-  ) {
-    return "geography9";
-  }
-
-  if (
-    text.includes("sử") ||
-    text.includes("history")
-  ) {
-    return "history9";
-  }
-
-  return value;
+  return raw;
 }
 
 function getSubjectName(key) {
   return {
+    math4: "Toán 4",
+    vietnamese4: "Tiếng Việt 4",
+    english4: "Tiếng Anh 4",
+    science4: "Khoa học 4",
+    historyGeography4: "Lịch sử và Địa lí 4",
     khtn9: "Khoa học tự nhiên 9",
     history9: "Lịch sử 9",
     geography9: "Địa lí 9"
@@ -382,13 +385,18 @@ function openSubjectByIndex(index) {
   if (!subject) return;
 
   if (!subject.active) {
+    currentSubject = subject.key === "social4"
+      ? "historyGeography4"
+      : subject.key;
+    selectedGrade = "4";
+
     if ($("comingTitle")) {
       $("comingTitle").textContent = subject.name;
     }
 
     if ($("comingDescription")) {
       $("comingDescription").textContent =
-        "Nội dung môn học đang được chuẩn bị.";
+        "Chọn ngân hàng đề để làm các bài kiểm tra do giáo viên xuất bản.";
     }
 
     showSection("comingSoon");
@@ -892,17 +900,19 @@ function openBank(subject, mode) {
     }
   }
 
+  const adminSubjects = [
+    "math4", "vietnamese4", "english4", "science4",
+    "historyGeography4", "khtn9", "history9", "geography9"
+  ];
   const bank = getBank(key);
 
-  if (!bank) {
-    showToast(
-      "Không tìm thấy ngân hàng đề. Kiểm tra question-bank.js."
-    );
+  if (!bank && !adminSubjects.includes(key)) {
+    showToast("Không tìm thấy ngân hàng đề của môn học này.");
     return;
   }
 
   currentSubject = key;
-  currentBank = bank;
+  currentBank = bank || {};
 
   bankMode = mode || (
     key === "khtn9" ? "mcq" : currentSocialTab
@@ -1084,10 +1094,16 @@ function renderBank() {
   if (!questions.length) {
     container.innerHTML = html + `
       <div class="glass p-6 text-center">
-        Chưa có câu hỏi trong phần này.
+        Chưa có câu hỏi luyện tập nội bộ trong phần này.
+        <p class="text-sm text-slate-500 mt-2">
+          Em có thể làm các đề được giáo viên xuất bản bên dưới.
+        </p>
       </div>
     `;
 
+    if (window.StudentExams?.loadIntoBank) {
+      window.StudentExams.loadIntoBank(currentSubject);
+    }
     return;
   }
 
@@ -1131,8 +1147,8 @@ function renderBank() {
 
   container.innerHTML = html;
 
-  // Tải đề Admin ngay bên trong ngân hàng đề hiện tại.
-  if (window.StudentExams) {
+  // Tải các đề đã xuất bản từ Firestore, kể cả khi có câu hỏi nội bộ.
+  if (window.StudentExams?.loadIntoBank) {
     window.StudentExams.loadIntoBank(currentSubject);
   }
 }
@@ -2270,3 +2286,10 @@ document.addEventListener("keydown", event => {
     closeBank();
   }
 });
+
+/* =========================================================
+   23. API CHO STUDENT EXAMS
+========================================================= */
+
+window.getCurrentStudySubject = () => currentSubject;
+window.getCurrentBankMode = () => bankMode;

@@ -1,654 +1,4 @@
-
-/* =========================================================
-   STUDY STUDIO — ADMIN DASHBOARD
-   ADMIN.JS — COMPLETE FIXED VERSION 6.0
-
-   Firebase Collections:
-   - admins
-   - examSets
-   - examAnswerKeys
-
-   Features:
-   - Admin authentication
-   - Create / Edit / Duplicate / Delete exams
-   - MCQ / True-False / Short Answer / Essay
-   - Separate answer keys and rubrics
-   - Firestore batch writes
-   - JSON import / export
-   - Print exams and answer keys
-========================================================= */
-
-(() => {
-  "use strict";
-
-  /* =======================================================
-     1. FIREBASE CONFIGURATION
-  ======================================================= */
-
-  const db = window.studyDB;
-  const auth = window.studyAuth;
-
-  const ADMIN_COLLECTION = "admins";
-  const EXAM_COLLECTION = "examSets";
-  const KEY_COLLECTION = "examAnswerKeys";
-
-  if (!db || !auth) {
-    console.error(
-      "Study Admin: Không tìm thấy window.studyDB hoặc window.studyAuth."
-    );
-    return;
-  }
-
-  if (
-    typeof firebase === "undefined" ||
-    !firebase.firestore ||
-    !firebase.firestore.FieldValue
-  ) {
-    console.error("Study Admin: Firestore SDK chưa sẵn sàng.");
-    return;
-  }
-
-  /* =======================================================
-     2. STATE
-  ======================================================= */
-
-  let currentUser = null;
-  let isAdmin = false;
-  let authVersion = 0;
-
-  let exams = [];
-
-  let editingExamId = null;
-  let editingCreatedAt = null;
-  let editingCreatedBy = null;
-
-  let questions = [];
-  let answerKeys = {};
-  let rubrics = {};
-
-  let editingQuestionId = null;
-  let isSaving = false;
-
-  const SUBJECTS = {
-    "4": [
-      { id: "math4", name: "Toán 4" },
-      { id: "vietnamese4", name: "Tiếng Việt 4" },
-      { id: "english4", name: "Tiếng Anh 4" },
-      { id: "science4", name: "Khoa học 4" },
-      { id: "historyGeography4", name: "Lịch sử và Địa lí 4" }
-    ],
-
-    "9": [
-      { id: "khtn9", name: "Khoa học tự nhiên 9" },
-      { id: "history9", name: "Lịch sử 9" },
-      { id: "geography9", name: "Địa lí 9" }
-    ]
-  };
-
-  const QUESTION_TYPES = {
-    mcq: "Trắc nghiệm",
-    tf: "Đúng / Sai",
-    short: "Trả lời ngắn",
-    essay: "Tự luận"
-  };
-
-  /* =======================================================
-     3. HELPERS
-  ======================================================= */
-
-  function $(id) {
-    return document.getElementById(id);
-  }
-
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    })[char]);
-  }
-
-  function createId() {
-    return (
-      Date.now().toString(36) +
-      Math.random().toString(36).slice(2, 10)
-    );
-  }
-
-  function clone(value) {
-    if (value === undefined || value === null) return value;
-    return JSON.parse(JSON.stringify(value));
-  }
-
-  function clean(value) {
-    return String(value ?? "").trim();
-  }
-
-  function serverTimestamp() {
-    return firebase.firestore.FieldValue.serverTimestamp();
-  }
-
-  function formatError(error) {
-    if (error?.code === "permission-denied") {
-      return "Không có quyền truy cập Firestore. Hãy kiểm tra Firestore Rules.";
-    }
-
-    if (error?.code === "unavailable") {
-      return "Không thể kết nối Firestore. Hãy kiểm tra Internet.";
-    }
-
-    return error?.message || String(error || "Lỗi không xác định.");
-  }
-
-  function notify(message, type = "info") {
-    if (typeof window.showToast === "function") {
-      window.showToast(message, type);
-    } else {
-      console.log(`[Study Admin - ${type}]`, message);
-
-      if (type === "error" || type === "warning") {
-        alert(message);
-      }
-    }
-  }
-
-  function getSubjectName(grade, subject) {
-    const list = SUBJECTS[String(grade)] || [];
-    return list.find(item => item.id === subject)?.name || subject || "";
-  }
-
-  function getQuestionTypeName(type) {
-    return QUESTION_TYPES[type] || type || "";
-  }
-
-  function validSubject(grade, subject) {
-    return (SUBJECTS[String(grade)] || [])
-      .some(item => item.id === subject);
-  }
-
-  function buttonStyle(color) {
-    return `
-      border:0;
-      border-radius:12px;
-      padding:12px 15px;
-      background:${color};
-      color:white;
-      font-weight:700;
-      cursor:pointer;
-    `;
-  }
-
-  function smallButton(color) {
-    return `
-      border:0;
-      border-radius:9px;
-      padding:9px 11px;
-      background:${color};
-      color:white;
-      font-size:12px;
-      font-weight:700;
-      cursor:pointer;
-    `;
-  }
-
-  function inputStyle() {
-    return `
-      display:block;
-      width:100%;
-      margin-top:6px;
-      padding:11px;
-      border:1px solid #cbd5e1;
-      border-radius:10px;
-      background:white;
-      color:#1e293b;
-      box-sizing:border-box;
-      font:inherit;
-    `;
-  }
-
-  function showMessage(message, type = "info") {
-    const root = $("ssAdminMessage");
-    if (!root) return;
-
-    const colors = {
-      success: ["#dcfce7", "#166534"],
-      error: ["#fee2e2", "#991b1b"],
-      warning: ["#fef3c7", "#92400e"],
-      info: ["#e0f2fe", "#075985"]
-    };
-
-    const color = colors[type] || colors.info;
-
-    root.innerHTML = `
-      <div style="
-        padding:12px 15px;
-        border-radius:12px;
-        background:${color[0]};
-        color:${color[1]};
-        font-weight:600;
-      ">
-        ${escapeHTML(message)}
-      </div>
-    `;
-  }
-
-  function setLoading(button, loading, label) {
-    if (!button) return;
-
-    if (loading) {
-      if (!button.dataset.oldText) {
-        button.dataset.oldText = button.textContent;
-      }
-
-      button.textContent = label || "Đang xử lý...";
-      button.disabled = true;
-      button.style.opacity = ".65";
-    } else {
-      button.textContent = button.dataset.oldText || button.textContent;
-      delete button.dataset.oldText;
-      button.disabled = false;
-      button.style.opacity = "1";
-    }
-  }
-
-  function getTimestampValue(value) {
-    if (value?.toMillis) return value.toMillis();
-    if (value?.seconds) return value.seconds * 1000;
-    if (typeof value === "number") return value;
-    return 0;
-  }
-
-  /* =======================================================
-     4. ADMIN AUTHENTICATION
-  ======================================================= */
-
-  async function checkAdmin(user) {
-    const version = ++authVersion;
-
-    currentUser = user || null;
-    isAdmin = false;
-
-    if (!user) {
-      hideAdminButton();
-      closePanel();
-      return false;
-    }
-
-    try {
-      const doc = await db
-        .collection(ADMIN_COLLECTION)
-        .doc(user.uid)
-        .get();
-
-      if (
-        version !== authVersion ||
-        !auth.currentUser ||
-        auth.currentUser.uid !== user.uid
-      ) {
-        return false;
-      }
-
-      isAdmin = doc.exists;
-
-      if (isAdmin) {
-        showAdminButton();
-      } else {
-        hideAdminButton();
-        closePanel();
-      }
-
-      return isAdmin;
-
-    } catch (error) {
-      console.error("Admin authentication error:", error);
-
-      if (version === authVersion) {
-        isAdmin = false;
-        hideAdminButton();
-        closePanel();
-      }
-
-      return false;
-    }
-  }
-
-  auth.onAuthStateChanged(user => {
-    checkAdmin(user);
-  });
-
-  /* =======================================================
-     5. ADMIN BUTTON
-  ======================================================= */
-
-  function createAdminButton() {
-    if ($("ssAdminButton")) return;
-
-    const button = document.createElement("button");
-
-    button.id = "ssAdminButton";
-    button.type = "button";
-    button.textContent = "⚙️ Quản trị";
-
-    button.style.cssText = `
-      display:none;
-      position:fixed;
-      right:20px;
-      bottom:20px;
-      z-index:99998;
-      border:0;
-      border-radius:16px;
-      padding:13px 19px;
-      background:linear-gradient(135deg,#8b5cf6,#6366f1);
-      color:white;
-      font-weight:700;
-      cursor:pointer;
-      box-shadow:0 8px 25px rgba(99,102,241,.3);
-    `;
-
-    button.addEventListener("click", openPanel);
-    document.body.appendChild(button);
-  }
-
-  function showAdminButton() {
-    createAdminButton();
-
-    const button = $("ssAdminButton");
-    if (button) button.style.display = "block";
-  }
-
-  function hideAdminButton() {
-    const button = $("ssAdminButton");
-    if (button) button.style.display = "none";
-  }
-
-  /* =======================================================
-     6. CREATE ADMIN PANEL
-  ======================================================= */
-
-  function createPanel() {
-    let panel = $("ssAdminPanel");
-
-    if (
-      panel &&
-      panel.dataset.adminLayout !== "6.0"
-    ) {
-      panel.remove();
-      panel = null;
-    }
-
-    if (panel) return;
-
-    panel = document.createElement("div");
-    panel.id = "ssAdminPanel";
-    panel.dataset.adminLayout = "6.0";
-
-    panel.style.cssText = `
-      display:none;
-      position:fixed;
-      inset:0;
-      z-index:99999;
-      background:rgba(15,23,42,.78);
-      overflow-y:auto;
-      overflow-x:hidden;
-      padding:clamp(8px,2vw,22px);
-      box-sizing:border-box;
-      overscroll-behavior:contain;
-    `;
-
-    panel.innerHTML = `
-      <div id="ssAdminContainer" style="
-        width:100%;
-        max-width:1150px;
-        margin:12px auto;
-        background:#fff;
-        border-radius:22px;
-        padding:clamp(15px,3vw,28px);
-        color:#1e293b;
-        box-shadow:0 20px 70px rgba(0,0,0,.25);
-        box-sizing:border-box;
-        min-height:200px;
-      ">
-
-        <div style="
-          display:flex;
-          justify-content:space-between;
-          align-items:center;
-          flex-wrap:wrap;
-          gap:15px;
-          margin-bottom:22px;
-        ">
-
-          <div>
-            <div style="
-              color:#7c3aed;
-              font-size:11px;
-              font-weight:800;
-              letter-spacing:2px;
-            ">
-              STUDY STUDIO
-            </div>
-
-            <h2 style="
-              font-size:clamp(21px,3vw,27px);
-              font-weight:900;
-              margin:5px 0;
-            ">
-              🎓 Study Studio Admin
-            </h2>
-
-            <p style="color:#64748b;margin:0;font-size:14px">
-              Quản lý ngân hàng đề thi
-            </p>
-          </div>
-
-          <button id="ssAdminClose" type="button" style="
-            border:0;
-            background:#fee2e2;
-            color:#991b1b;
-            padding:11px 17px;
-            border-radius:12px;
-            cursor:pointer;
-            font-weight:800;
-          ">
-            Đóng ✕
-          </button>
-
-        </div>
-
-        <div id="ssAdminMessage" style="margin-bottom:15px"></div>
-        <div id="ssAdminDashboard"></div>
-
-      </div>
-    `;
-
-    document.body.appendChild(panel);
-
-    $("ssAdminClose").addEventListener("click", closePanel);
-
-    panel.addEventListener("click", event => {
-      if (event.target === panel) closePanel();
-    });
-
-    panel.addEventListener("keydown", event => {
-      if (event.key === "Escape") closePanel();
-    });
-  }
-
-  /* =======================================================
-     7. OPEN / CLOSE ADMIN PANEL
-  ======================================================= */
-
-  async function openPanel() {
-    if (!currentUser || !isAdmin) {
-      notify("Tài khoản không có quyền quản trị.", "error");
-      return;
-    }
-
-    try {
-      createPanel();
-
-      const panel = $("ssAdminPanel");
-
-      if (!panel) {
-        throw new Error("Không thể tạo giao diện Admin.");
-      }
-
-      panel.style.setProperty("display", "block", "important");
-      panel.style.setProperty("visibility", "visible", "important");
-
-      document.body.style.overflow = "hidden";
-
-      renderDashboard();
-
-      if (!$("ssAdminDashboard")) {
-        throw new Error("Không tìm thấy khu vực bảng quản trị.");
-      }
-
-      await loadExams();
-
-    } catch (error) {
-      console.error("Open Admin error:", error);
-
-      showMessage(
-        "Lỗi mở bảng quản trị: " + formatError(error),
-        "error"
-      );
-    }
-  }
-
-  function closePanel() {
-    const panel = $("ssAdminPanel");
-
-    if (panel) {
-      panel.style.display = "none";
-    }
-
-    document.body.style.overflow = "";
-  }
-
-  /* =======================================================
-     8. DASHBOARD
-  ======================================================= */
-
-  function renderDashboard() {
-    const root = $("ssAdminDashboard");
-    if (!root) return;
-
-    root.classList.remove("hidden");
-    root.classList.remove("ss-modal");
-
-    root.style.setProperty("display", "block", "important");
-    root.style.setProperty("visibility", "visible", "important");
-    root.style.setProperty("position", "relative");
-    root.style.setProperty("width", "100%");
-    root.style.setProperty("height", "auto");
-    root.style.setProperty("max-width", "100%");
-    root.style.setProperty("box-sizing", "border-box");
-
-    root.innerHTML = `
-      <div style="
-        display:grid;
-        grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
-        gap:12px;
-        margin-bottom:25px;
-        width:100%;
-      ">
-
-        <button id="ssCreateExam"
-          style="${buttonStyle("#7c3aed")};min-height:48px">
-          ＋ Tạo đề thi mới
-        </button>
-
-        <button id="ssExportBackup"
-          style="${buttonStyle("#0f766e")};min-height:48px">
-          ↓ Xuất dữ liệu JSON
-        </button>
-
-        <button id="ssImportBackup"
-          style="${buttonStyle("#2563eb")};min-height:48px">
-          ↑ Nhập dữ liệu JSON
-        </button>
-
-        <button id="ssRefreshExams"
-          style="${buttonStyle("#475569")};min-height:48px">
-          ↻ Tải lại danh sách
-        </button>
-
-      </div>
-
-      <div id="ssExamEditor" style="
-        width:100%;
-        box-sizing:border-box;
-      "></div>
-
-      <div style="
-        display:flex;
-        justify-content:space-between;
-        align-items:center;
-        flex-wrap:wrap;
-        gap:10px;
-        margin:25px 0 15px;
-      ">
-
-        <h3 style="
-          font-size:20px;
-          font-weight:900;
-          margin:0;
-          color:#1e293b;
-        ">
-          📚 Danh sách đề thi
-        </h3>
-
-        <span style="color:#64748b;font-size:13px">
-          Quản lý đề kiểm tra
-        </span>
-
-      </div>
-
-      <div id="ssExamList" style="
-        width:100%;
-        box-sizing:border-box;
-      ">
-        Đang tải dữ liệu...
-      </div>
-
-      <input id="ssBackupFile"
-        type="file"
-        accept=".json,application/json"
-        hidden>
-    `;
-
-    $("ssCreateExam").addEventListener("click", createNewExam);
-    $("ssExportBackup").addEventListener("click", exportBackup);
-
-    $("ssImportBackup").addEventListener("click", () => {
-      $("ssBackupFile").click();
-    });
-
-    $("ssBackupFile").addEventListener("change", importBackup);
-    $("ssRefreshExams").addEventListener("click", loadExams);
-  }
-
-  /* =======================================================
-     9. LOAD EXAMS
-  ======================================================= */
-
-  async function loadExams() {
-    if (!isAdmin || !currentUser) return;
-
-    const list = $("ssExamList");
-
-    if (list) {
-      list.innerHTML = "Đang tải danh sách đề thi...";
-    }
-
-    try {
-      const snapshot = await db
-        .collection(EXAM_COLLECTION)
-        .get();
-
+```javascript
       exams = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
@@ -1112,8 +462,7 @@
   /* =======================================================
      14. QUESTION TYPE FIELDS
   ======================================================= */
-
-  function renderQuestionExtra(existing = null) {
+    function renderQuestionExtra(existing = null) {
     const root = $("ssQuestionExtra");
     if (!root) return;
 
@@ -1231,24 +580,241 @@
     }
 
     if (type === "essay") {
-      root.innerHTML = `
-        <label>
-          Hướng dẫn chấm / đáp án tham khảo
-          <textarea id="ssEssayRubric"
-            rows="5"
-            placeholder="Nhập các ý cần đạt, thang điểm và lưu ý khi chấm..."
-            style="${inputStyle()}">${escapeHTML(existing?.rubricData || "")}</textarea>
-        </label>
+      const savedRubric = existing?.rubricData;
 
-        <label style="display:block;margin-top:10px">
+      const rubric = savedRubric && typeof savedRubric === "object"
+        ? savedRubric
+        : {
+            instructions: typeof savedRubric === "string"
+              ? savedRubric
+              : "",
+            criteria: []
+          };
+
+      root.innerHTML = `
+        <div style="
+          padding:15px;
+          border:1px solid #ddd6fe;
+          border-radius:13px;
+          background:#fafaff;
+        ">
+
+          <h4 style="font-weight:800;margin-bottom:10px">
+            📋 Hướng dẫn chấm bài
+          </h4>
+
+          <label>
+            Hướng dẫn chung (không tính điểm riêng)
+            <textarea id="ssEssayRubric"
+              rows="3"
+              placeholder="Ghi chú chung cho hệ thống chấm bài..."
+              style="${inputStyle()}">${escapeHTML(
+                rubric.instructions || ""
+              )}</textarea>
+          </label>
+
+          <div style="
+            margin-top:18px;
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            flex-wrap:wrap;
+            gap:10px;
+          ">
+            <strong>🎯 Các ý được chấm điểm</strong>
+
+            <span id="ssEssayCriteriaTotal"
+              style="
+                font-weight:800;
+                color:#7c3aed;
+                background:#ede9fe;
+                padding:7px 11px;
+                border-radius:9px;
+              ">
+              0 / ${Number($("ssQuestionPoints")?.value) || 0} điểm
+            </span>
+          </div>
+
+          <p style="
+            color:#64748b;
+            font-size:12px;
+            margin:7px 0 12px;
+          ">
+            Mỗi ý cần có nội dung đáp án và số điểm tương ứng.
+            Có thể thêm nhiều ý.
+          </p>
+
+          <div id="ssEssayCriteriaList"></div>
+
+          <button id="ssAddEssayCriterion"
+            type="button"
+            style="
+              ${smallButton("#7c3aed")};
+              width:100%;
+              margin-top:10px;
+              padding:12px;
+            ">
+            ＋ Thêm ý chấm điểm
+          </button>
+
+          <div style="
+            margin-top:12px;
+            padding:11px;
+            border-radius:10px;
+            background:#fff7ed;
+            color:#9a3412;
+            font-size:12px;
+          ">
+            Lưu ý: Tổng điểm các ý phải bằng điểm của câu hỏi.
+          </div>
+
+        </div>
+
+        <label style="display:block;margin-top:12px">
           Đáp án tham khảo (không bắt buộc)
           <textarea id="ssEssayAnswer"
             rows="3"
             placeholder="Nhập bài làm tham khảo..."
-            style="${inputStyle()}">${escapeHTML(existing?.answerData || "")}</textarea>
+            style="${inputStyle()}">${escapeHTML(
+              typeof existing?.answerData === "string"
+                ? existing.answerData
+                : ""
+            )}</textarea>
         </label>
       `;
+
+      renderEssayCriteria(rubric.criteria || []);
+
+      $("ssAddEssayCriterion").addEventListener("click", () => {
+        const criteria = readEssayCriteria();
+
+        if (criteria.length >= 30) {
+          notify("Tối đa 30 ý chấm điểm cho một câu.", "warning");
+          return;
+        }
+
+        criteria.push({
+          id: createId(),
+          content: "",
+          points: 0
+        });
+
+        renderEssayCriteria(criteria);
+      });
+
+      $("ssEssayCriteriaList").addEventListener("input", updateEssayCriteriaTotal);
+      $("ssQuestionPoints").addEventListener("input", updateEssayCriteriaTotal);
     }
+  }
+
+  function readEssayCriteria() {
+    const root = $("ssEssayCriteriaList");
+    if (!root) return [];
+
+    return [...root.querySelectorAll("[data-essay-criterion]")].map(row => ({
+      id: row.dataset.criterionId || createId(),
+
+      content: clean(
+        row.querySelector("[data-essay-content]")?.value
+      ),
+
+      points: Number(
+        row.querySelector("[data-essay-points]")?.value
+      ) || 0
+    }));
+  }
+
+  function renderEssayCriteria(criteria = []) {
+    const root = $("ssEssayCriteriaList");
+    if (!root) return;
+
+    root.innerHTML = criteria.map((item, index) => `
+      <div data-essay-criterion
+        data-criterion-id="${escapeHTML(item.id || createId())}"
+        style="
+          padding:13px;
+          border:1px solid #e2e8f0;
+          border-radius:12px;
+          background:white;
+          margin-bottom:10px;
+        ">
+
+        <div style="
+          display:flex;
+          justify-content:space-between;
+          align-items:center;
+          gap:8px;
+          margin-bottom:8px;
+        ">
+          <strong>Ý chấm điểm ${index + 1}</strong>
+
+          <button type="button"
+            data-remove-essay-criterion
+            style="${smallButton("#dc2626")}">
+            Xóa ý
+          </button>
+        </div>
+
+        <label>
+          Nội dung cần đạt
+          <textarea data-essay-content
+            rows="3"
+            placeholder="Nhập nội dung kiến thức cần có trong câu trả lời..."
+            style="${inputStyle()}">${escapeHTML(item.content || "")}</textarea>
+        </label>
+
+        <label style="display:block;margin-top:9px">
+          Điểm của ý này
+          <input data-essay-points
+            type="number"
+            min="0.1"
+            max="100"
+            step="0.1"
+            value="${Number(item.points) || 0}"
+            style="${inputStyle()}">
+        </label>
+
+      </div>
+    `).join("");
+
+    root.querySelectorAll("[data-remove-essay-criterion]").forEach(button => {
+      button.addEventListener("click", () => {
+        const current = readEssayCriteria();
+        const row = button.closest("[data-essay-criterion]");
+
+        const id = row?.dataset.criterionId;
+
+        renderEssayCriteria(
+          current.filter(item => item.id !== id)
+        );
+      });
+    });
+
+    updateEssayCriteriaTotal();
+  }
+
+  function updateEssayCriteriaTotal() {
+    const totalElement = $("ssEssayCriteriaTotal");
+    if (!totalElement) return;
+
+    const criteria = readEssayCriteria();
+
+    const total = criteria.reduce(
+      (sum, item) => sum + item.points,
+      0
+    );
+
+    const questionPoints = Number(
+      $("ssQuestionPoints")?.value
+    ) || 0;
+
+    totalElement.textContent =
+      `${total.toFixed(2)} / ${questionPoints.toFixed(2)} điểm`;
+
+    const isValid = Math.abs(total - questionPoints) < 0.001;
+
+    totalElement.style.color = isValid ? "#166534" : "#7c3aed";
+    totalElement.style.background = isValid ? "#dcfce7" : "#ede9fe";
   }
 
   function readTFForm() {
@@ -1404,15 +970,54 @@
     }
 
     else if (type === "essay") {
-      const rubric = clean($("ssEssayRubric")?.value);
-      const answer = clean($("ssEssayAnswer")?.value);
+      const instructions = clean(
+        $("ssEssayRubric")?.value
+      );
 
-      if (!rubric) {
-        notify("Vui lòng nhập hướng dẫn chấm.", "warning");
+      const answer = clean(
+        $("ssEssayAnswer")?.value
+      );
+
+      const criteria = readEssayCriteria();
+
+      if (!criteria.length) {
+        notify("Vui lòng thêm ít nhất một ý chấm điểm.", "warning");
         return;
       }
 
-      newRubric = rubric;
+      for (let i = 0; i < criteria.length; i++) {
+        if (!criteria[i].content) {
+          notify(`Ý chấm điểm ${i + 1} chưa có nội dung.`, "warning");
+          return;
+        }
+
+        if (
+          !Number.isFinite(criteria[i].points) ||
+          criteria[i].points <= 0
+        ) {
+          notify(`Điểm của ý ${i + 1} phải lớn hơn 0.`, "warning");
+          return;
+        }
+      }
+
+      const criteriaTotal = criteria.reduce(
+        (sum, item) => sum + item.points,
+        0
+      );
+
+      if (Math.abs(criteriaTotal - points) >= 0.001) {
+        notify(
+          `Tổng điểm các ý là ${criteriaTotal.toFixed(2)}, nhưng câu hỏi có ${points.toFixed(2)} điểm. Hãy điều chỉnh lại.`,
+          "warning"
+        );
+        return;
+      }
+
+      newRubric = {
+        instructions,
+        criteria
+      };
+
       newAnswer = answer;
     }
 
@@ -1536,7 +1141,6 @@
       });
     });
   }
-
   function editQuestion(id) {
     const question = questions.find(item => item.id === id);
     if (!question) return;
@@ -1546,7 +1150,7 @@
     const existing = {
       ...clone(question),
       answerData: clone(answerKeys[id]),
-      rubricData: rubrics[id] || ""
+      rubricData: clone(rubrics[id] || "")
     };
 
     renderQuestionForm(existing);
@@ -1662,8 +1266,38 @@
       }
 
       else if (q.type === "essay") {
-        if (!rubrics[q.id]?.trim()) {
-          return `Câu ${i + 1} chưa có hướng dẫn chấm.`;
+        const rubric = rubrics[q.id];
+
+        if (!rubric || typeof rubric !== "object") {
+          return `Câu ${i + 1} chưa có bộ tiêu chí chấm điểm mới. Hãy mở câu hỏi và thiết lập lại các ý chấm điểm.`;
+        }
+
+        if (
+          !Array.isArray(rubric.criteria) ||
+          rubric.criteria.length === 0
+        ) {
+          return `Câu ${i + 1} chưa có ý chấm điểm.`;
+        }
+
+        let criteriaTotal = 0;
+
+        for (const criterion of rubric.criteria) {
+          if (!criterion.content?.trim()) {
+            return `Câu ${i + 1} có ý chấm điểm chưa nhập nội dung.`;
+          }
+
+          if (
+            !Number.isFinite(Number(criterion.points)) ||
+            Number(criterion.points) <= 0
+          ) {
+            return `Câu ${i + 1} có điểm tiêu chí không hợp lệ.`;
+          }
+
+          criteriaTotal += Number(criterion.points);
+        }
+
+        if (Math.abs(criteriaTotal - q.points) >= 0.001) {
+          return `Câu ${i + 1}: Tổng điểm tiêu chí phải bằng ${q.points} điểm.`;
         }
       }
 
@@ -1942,7 +1576,441 @@
       notify("Không thể xóa đề: " + formatError(error), "error");
     }
   }
+  function editQuestion(id) {
+    const question = questions.find(item => item.id === id);
+    if (!question) return;
 
+    editingQuestionId = id;
+
+    const existing = {
+      ...clone(question),
+      answerData: clone(answerKeys[id]),
+      rubricData: clone(rubrics[id] || "")
+    };
+
+    renderQuestionForm(existing);
+
+    $("ssQuestionEditor")?.scrollIntoView({
+      behavior: "smooth",
+      block: "center"
+    });
+  }
+
+  function deleteQuestion(id) {
+    if (!confirm("Em có chắc muốn xóa câu hỏi này?")) return;
+
+    questions = questions.filter(item => item.id !== id);
+
+    delete answerKeys[id];
+    delete rubrics[id];
+
+    if (editingQuestionId === id) {
+      resetQuestionEditor();
+      renderQuestionForm();
+    }
+
+    renderQuestionList();
+    notify("Đã xóa câu hỏi.", "success");
+  }
+
+  /* =======================================================
+     17. VALIDATE EXAM
+  ======================================================= */
+
+  function validateExam(exam) {
+    if (!exam.title) return "Vui lòng nhập tên đề thi.";
+
+    if (!validSubject(exam.grade, exam.subject)) {
+      return "Môn học không phù hợp với khối lớp.";
+    }
+
+    if (
+      !Number.isInteger(exam.duration) ||
+      exam.duration < 1 ||
+      exam.duration > 300
+    ) {
+      return "Thời gian làm bài phải từ 1 đến 300 phút.";
+    }
+
+    if (!["draft", "published"].includes(exam.status)) {
+      return "Trạng thái đề thi không hợp lệ.";
+    }
+
+    if (!questions.length) {
+      return "Đề thi cần có ít nhất một câu hỏi.";
+    }
+
+    const ids = new Set();
+
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+
+      if (!q.id || ids.has(q.id)) {
+        return `Câu ${i + 1} có mã câu hỏi bị trùng.`;
+      }
+
+      ids.add(q.id);
+
+      if (!q.prompt?.trim()) {
+        return `Câu ${i + 1} chưa có nội dung.`;
+      }
+
+      if (!Number.isFinite(q.points) || q.points <= 0) {
+        return `Câu ${i + 1} có điểm không hợp lệ.`;
+      }
+
+      if (q.type === "mcq") {
+        if (
+          !Array.isArray(q.options) ||
+          q.options.length !== 4 ||
+          q.options.some(option => !String(option).trim())
+        ) {
+          return `Câu ${i + 1} chưa có đủ 4 phương án.`;
+        }
+
+        if (!["A", "B", "C", "D"].includes(answerKeys[q.id])) {
+          return `Câu ${i + 1} chưa có đáp án đúng.`;
+        }
+      }
+
+      else if (q.type === "tf") {
+        if (!Array.isArray(q.statements) || q.statements.length < 2) {
+          return `Câu ${i + 1} cần ít nhất 2 nhận định.`;
+        }
+
+        const statementIds = new Set();
+
+        for (const statement of q.statements) {
+          if (
+            !statement.id ||
+            statementIds.has(statement.id) ||
+            !statement.text?.trim() ||
+            typeof answerKeys[q.id]?.[statement.id] !== "boolean"
+          ) {
+            return `Câu ${i + 1} có nhận định chưa hoàn chỉnh.`;
+          }
+
+          statementIds.add(statement.id);
+        }
+      }
+
+      else if (q.type === "short") {
+        if (!answerKeys[q.id]?.answer?.trim()) {
+          return `Câu ${i + 1} chưa có đáp án mẫu.`;
+        }
+      }
+
+      else if (q.type === "essay") {
+        const rubric = rubrics[q.id];
+
+        if (!rubric || typeof rubric !== "object") {
+          return `Câu ${i + 1} chưa có bộ tiêu chí chấm điểm mới. Hãy mở câu hỏi và thiết lập lại các ý chấm điểm.`;
+        }
+
+        if (
+          !Array.isArray(rubric.criteria) ||
+          rubric.criteria.length === 0
+        ) {
+          return `Câu ${i + 1} chưa có ý chấm điểm.`;
+        }
+
+        let criteriaTotal = 0;
+
+        for (const criterion of rubric.criteria) {
+          if (!criterion.content?.trim()) {
+            return `Câu ${i + 1} có ý chấm điểm chưa nhập nội dung.`;
+          }
+
+          if (
+            !Number.isFinite(Number(criterion.points)) ||
+            Number(criterion.points) <= 0
+          ) {
+            return `Câu ${i + 1} có điểm tiêu chí không hợp lệ.`;
+          }
+
+          criteriaTotal += Number(criterion.points);
+        }
+
+        if (Math.abs(criteriaTotal - q.points) >= 0.001) {
+          return `Câu ${i + 1}: Tổng điểm tiêu chí phải bằng ${q.points} điểm.`;
+        }
+      }
+
+      else {
+        return `Câu ${i + 1} có loại câu hỏi không hợp lệ.`;
+      }
+    }
+
+    return null;
+  }
+
+  /* =======================================================
+     18. SAVE EXAM
+  ======================================================= */
+
+  async function saveExam(status) {
+    if (isSaving || !isAdmin || !currentUser) return;
+
+    const title = clean($("ssExamTitle")?.value);
+    const grade = $("ssExamGrade")?.value;
+    const subject = $("ssExamSubject")?.value;
+    const duration = Number($("ssExamDuration")?.value);
+    const description = clean($("ssExamDescription")?.value);
+
+    const exam = {
+      title,
+      grade,
+      subject,
+      duration,
+      description,
+      status
+    };
+
+    const validationError = validateExam(exam);
+
+    if (validationError) {
+      notify(validationError, "warning");
+      return;
+    }
+
+    const examId = editingExamId || createId();
+
+    const examData = {
+      title,
+      grade,
+      subject,
+      duration,
+      description,
+      status,
+      questions: clone(questions),
+      totalQuestions: questions.length,
+      totalPoints: questions.reduce(
+        (sum, question) => sum + Number(question.points || 0),
+        0
+      ),
+      updatedAt: serverTimestamp(),
+      updatedBy: currentUser.uid,
+      createdBy: editingCreatedBy || currentUser.uid
+    };
+
+    if (!editingExamId) {
+      examData.createdAt = serverTimestamp();
+    } else if (editingCreatedAt) {
+      examData.createdAt = editingCreatedAt;
+    }
+
+    const keyData = {
+      examId,
+      answers: clone(answerKeys),
+      rubrics: clone(rubrics),
+      updatedAt: serverTimestamp(),
+      updatedBy: currentUser.uid
+    };
+
+    isSaving = true;
+
+    const draftButton = $("ssSaveDraft");
+    const publishButton = $("ssPublishExam");
+
+    setLoading(draftButton, true, "Đang lưu...");
+    setLoading(publishButton, true, "Đang lưu...");
+
+    try {
+      const batch = db.batch();
+
+      const examRef = db.collection(EXAM_COLLECTION).doc(examId);
+      const keyRef = db.collection(KEY_COLLECTION).doc(examId);
+
+      batch.set(examRef, examData, { merge: true });
+      batch.set(keyRef, keyData, { merge: true });
+
+      await batch.commit();
+
+      editingExamId = examId;
+      editingCreatedBy = examData.createdBy;
+
+      if (!editingCreatedAt) {
+        const savedDoc = await examRef.get();
+        editingCreatedAt = savedDoc.data()?.createdAt || null;
+      }
+
+      showMessage(
+        status === "published"
+          ? "Đã lưu và xuất bản đề thi thành công."
+          : "Đã lưu bản nháp thành công.",
+        "success"
+      );
+
+      notify("Lưu đề thi thành công!", "success");
+
+      await loadExams();
+
+    } catch (error) {
+      console.error("Save exam error:", error);
+
+      notify(
+        "Không thể lưu đề thi: " + formatError(error),
+        "error"
+      );
+
+    } finally {
+      isSaving = false;
+
+      setLoading(draftButton, false);
+      setLoading(publishButton, false);
+    }
+  }
+
+  /* =======================================================
+     19. EDIT EXAM
+  ======================================================= */
+
+  async function editExam(id) {
+    if (!isAdmin || !currentUser) return;
+
+    try {
+      const [examDoc, keyDoc] = await Promise.all([
+        db.collection(EXAM_COLLECTION).doc(id).get(),
+        db.collection(KEY_COLLECTION).doc(id).get()
+      ]);
+
+      if (!examDoc.exists) {
+        notify("Không tìm thấy đề thi.", "error");
+        return;
+      }
+
+      const exam = examDoc.data();
+      const key = keyDoc.exists ? keyDoc.data() : {};
+
+      editingExamId = id;
+      editingCreatedAt = exam.createdAt || null;
+      editingCreatedBy = exam.createdBy || currentUser.uid;
+
+      questions = clone(exam.questions || []);
+      answerKeys = clone(key.answers || {});
+      rubrics = clone(key.rubrics || {});
+
+      const validIds = new Set(questions.map(item => item.id));
+
+      Object.keys(answerKeys).forEach(keyId => {
+        if (!validIds.has(keyId)) delete answerKeys[keyId];
+      });
+
+      Object.keys(rubrics).forEach(keyId => {
+        if (!validIds.has(keyId)) delete rubrics[keyId];
+      });
+
+      renderEditor(exam);
+
+      $("ssExamEditor")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+
+    } catch (error) {
+      console.error("Edit exam error:", error);
+      notify("Không thể mở đề thi: " + formatError(error), "error");
+    }
+  }
+
+  /* =======================================================
+     20. DUPLICATE EXAM
+  ======================================================= */
+
+  async function duplicateExam(id) {
+    if (!isAdmin || !currentUser) return;
+
+    const source = exams.find(item => item.id === id);
+
+    if (!source) {
+      notify("Không tìm thấy đề thi.", "error");
+      return;
+    }
+
+    if (!confirm(`Nhân bản đề "${source.title}"?`)) return;
+
+    try {
+      const keyDoc = await db
+        .collection(KEY_COLLECTION)
+        .doc(id)
+        .get();
+
+      const newId = createId();
+
+      const examData = {
+        ...clone(source),
+        title: `${source.title || "Đề thi"} (Bản sao)`,
+        status: "draft",
+        createdBy: currentUser.uid,
+        updatedBy: currentUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+
+      delete examData.id;
+
+      const oldKey = keyDoc.exists ? keyDoc.data() : {};
+
+      const keyData = {
+        examId: newId,
+        answers: clone(oldKey.answers || {}),
+        rubrics: clone(oldKey.rubrics || {}),
+        updatedAt: serverTimestamp(),
+        updatedBy: currentUser.uid
+      };
+
+      const batch = db.batch();
+
+      batch.set(
+        db.collection(EXAM_COLLECTION).doc(newId),
+        examData
+      );
+
+      batch.set(
+        db.collection(KEY_COLLECTION).doc(newId),
+        keyData
+      );
+
+      await batch.commit();
+
+      notify("Đã nhân bản đề thi.", "success");
+      await loadExams();
+
+    } catch (error) {
+      console.error("Duplicate exam error:", error);
+      notify("Không thể nhân bản: " + formatError(error), "error");
+    }
+  }
+
+  /* =======================================================
+     21. DELETE EXAM
+  ======================================================= */
+
+  async function deleteExam(id) {
+    if (!isAdmin || !currentUser) return;
+
+    const exam = exams.find(item => item.id === id);
+
+    if (!confirm(
+      `Xóa đề "${exam?.title || id}" và đáp án tương ứng?`
+    )) return;
+
+    try {
+      const batch = db.batch();
+
+      batch.delete(db.collection(EXAM_COLLECTION).doc(id));
+      batch.delete(db.collection(KEY_COLLECTION).doc(id));
+
+      await batch.commit();
+
+      notify("Đã xóa đề thi.", "success");
+      await loadExams();
+
+    } catch (error) {
+      console.error("Delete exam error:", error);
+      notify("Không thể xóa đề: " + formatError(error), "error");
+    }
+  }
   /* =======================================================
      22. PRINT EXAM / ANSWER KEY
   ======================================================= */
@@ -2047,13 +2115,20 @@
 
       else if (q.type === "essay") {
         if (showAnswers) {
+          const rubric = key.rubrics?.[q.id];
+          const rubricHtml = rubric && typeof rubric === "object"
+            ? `
+              <p><b>Hướng dẫn chung:</b> ${escapeHTML(rubric.instructions || "")}</p>
+              <p><b>Thang điểm chi tiết:</b></p>
+              <ol>
+                ${(rubric.criteria || []).map(item => `<li>${escapeHTML(item.content || "")} — <b>${Number(item.points) || 0} điểm</b></li>`).join("")}
+              </ol>
+            `
+            : `<p><b>Hướng dẫn chấm cũ:</b> ${escapeHTML(rubric || "")}</p>`;
+
           html += `
-            <p><b>Đáp án tham khảo:</b>
-              ${escapeHTML(key.answers?.[q.id] || "")}
-            </p>
-            <p><b>Hướng dẫn chấm:</b>
-              ${escapeHTML(key.rubrics?.[q.id] || "")}
-            </p>
+            <p><b>Đáp án tham khảo:</b> ${escapeHTML(key.answers?.[q.id] || "")}</p>
+            ${rubricHtml}
           `;
         } else {
           html += `<div style="height:100px"></div>`;

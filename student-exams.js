@@ -996,129 +996,131 @@
      8. NỘP BÀI
   ===================================================== */
 
-  async function submitExam(event) {
-    event.preventDefault();
+  async function 
+async function submitExam(event) {
+  event.preventDefault();
 
-    if (submitting || !selectedExam) return;
+  if (submitting || !selectedExam) return;
 
-    const user = auth.currentUser;
+  const user = auth.currentUser;
 
-    if (!user) {
-      alert("Em cần đăng nhập trước khi nộp bài.");
-      return;
-    }
-
-    if (!confirm("Em chắc chắn muốn nộp bài?")) return;
-
-    const form = $("ssStudentExamForm");
-    const button = $("ssStudentSubmit");
-
-    if (!form) return;
-
-    submitting = true;
-
-    if (button) {
-      button.disabled = true;
-      button.textContent = "Đang nộp bài...";
-    }
-
-    try {
-      // Lấy nội dung hiện có trước khi dừng các phiên micro.
-      const answers = collectAnswers(form);
-
-      stopAllVoice();
-
-      const attempt = {
-        examId: selectedExam.id,
-        examTitle: selectedExam.title || "",
-        grade: String(selectedExam.grade),
-        subject: selectedExam.subject,
-        studentId: user.uid,
-        answers,
-        status: "submitted",
-        score: null,
-        submittedAt:
-          firebase.firestore.FieldValue.serverTimestamp()
-      };
-
-      await db.collection("attempts").add(attempt);
-
-      selectedExam = null;
-
-      $("bankContent").innerHTML = `
-        <div class="ss-published-card text-center">
-
-          <div class="text-5xl mb-3">🎉</div>
-
-          <h3 class="font-extrabold text-xl text-emerald-600">
-            Nộp bài thành công!
-          </h3>
-
-          <p class="text-sm text-slate-500 mt-3">
-            Bài làm đã được lưu.
-            Kết quả sẽ được cập nhật sau khi chấm.
-          </p>
-
-          <button
-            type="button"
-            id="ssReturnToBank"
-            class="ss-published-btn mt-5"
-          >
-            Quay lại ngân hàng đề
-          </button>
-
-        </div>
-      `;
-
-      $("ssReturnToBank")?.addEventListener(
-        "click",
-        backToBank
-      );
-
-    } catch (error) {
-      console.error("Nộp bài thất bại:", error);
-
-      alert("Không thể nộp bài: " + error.message);
-
-      if (button) {
-        button.disabled = false;
-        button.textContent = "Nộp bài";
-      }
-
-    } finally {
-      submitting = false;
-    }
+  if (!user) {
+    alert("Em cần đăng nhập trước khi nộp bài.");
+    return;
   }
 
-  /* =====================================================
-     9. QUAY LẠI NGÂN HÀNG ĐỀ
-  ===================================================== */
+  if (!confirm("Em chắc chắn muốn nộp bài?")) return;
 
-  function backToBank() {
+  const form = $("ssStudentExamForm");
+  const button = $("ssStudentSubmit");
+
+  if (!form) return;
+
+  submitting = true;
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Đang nộp bài...";
+  }
+
+  try {
+    const answers = collectAnswers(form);
+
     stopAllVoice();
+
+    // Lấy tên và username từ hồ sơ đã được giáo viên tạo.
+    const profileDoc = await db
+      .collection("profiles")
+      .doc(user.uid)
+      .get();
+
+    const profile = profileDoc.exists
+      ? profileDoc.data()
+      : {};
+
+    const studentName =
+      profile.displayName ||
+      user.displayName ||
+      "Học sinh";
+
+    const studentUsername =
+      profile.username || "";
+
+    // Mỗi lần nộp tạo một document mới, không ghi đè lượt cũ.
+    const attempt = {
+      examId: selectedExam.id,
+      examTitle: selectedExam.title || "",
+      grade: String(selectedExam.grade),
+      subject: selectedExam.subject,
+
+      studentId: user.uid,
+      studentName,
+      studentUsername,
+
+      answers,
+
+      status: "submitted",
+      score: null,
+
+      submittedAt:
+        firebase.firestore.FieldValue.serverTimestamp()
+    };
+
+    const attemptRef = await db
+      .collection("attempts")
+      .add(attempt);
 
     selectedExam = null;
 
-    const subject = window.getCurrentStudySubject
-      ? window.getCurrentStudySubject()
-      : lastSubject;
+    $("bankContent").innerHTML = `
+      <div class="ss-published-card text-center">
 
-    const mode = window.getCurrentBankMode
-      ? window.getCurrentBankMode()
-      : "mcq";
+        <div class="text-5xl mb-3">🎉</div>
 
-    lastSubject = SUBJECTS[subject]
-      ? subject
-      : lastSubject;
+        <h3 class="font-extrabold text-xl text-emerald-600">
+          Nộp bài thành công!
+        </h3>
 
-    if (typeof window.openBank === "function") {
-      window.openBank(lastSubject, mode);
-    } else {
-      console.error(
-        "Không tìm thấy hàm openBank trong app.js."
-      );
+        <p class="text-sm text-slate-500 mt-3">
+          Bài làm của ${escapeHTML(studentName)} đã được lưu.
+          Giáo viên sẽ chấm và trả kết quả sau.
+        </p>
+
+        <p class="text-xs text-slate-400 mt-2">
+          Mã lượt nộp: ${escapeHTML(attemptRef.id)}
+        </p>
+
+        <button
+          type="button"
+          id="ssReturnToBank"
+          class="ss-published-btn mt-5"
+        >
+          Quay lại ngân hàng đề
+        </button>
+
+      </div>
+    `;
+
+    $("ssReturnToBank")?.addEventListener(
+      "click",
+      backToBank
+    );
+
+  } catch (error) {
+    console.error("Nộp bài thất bại:", error);
+
+    alert("Không thể nộp bài: " + error.message);
+
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Nộp bài";
     }
+
+  } finally {
+    submitting = false;
   }
+}
+
 
   /* =====================================================
      10. KHỞI ĐỘNG

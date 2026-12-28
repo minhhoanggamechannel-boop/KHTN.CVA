@@ -1,148 +1,149 @@
 
-/* =====================================================
-   STUDY STUDIO
-   FIREBASE AUTHENTICATION & ADMIN DASHBOARD
-===================================================== */
+/* =========================================================
+   STUDY STUDIO — AUTHENTICATION
+   Version 3.0
+
+   - Student login: username + password
+   - Admin login: email + password
+   - Disable public registration
+   - Verify admin using admins/{uid}
+   - Read student profile
+========================================================= */
 
 "use strict";
 
 (() => {
-  // 1. KIỂM TRA FIREBASE
   const auth = window.studyAuth;
   const db = window.studyDB;
 
   if (!auth || !db) {
-    console.error(
-      "Study Studio: Firebase chưa được khởi tạo. Kiểm tra firebase-config.js và thứ tự script."
-    );
+    console.error("Study Studio: Firebase chưa sẵn sàng.");
     return;
   }
 
+  const $ = id => document.getElementById(id);
+
+  const STUDENT_EMAIL_DOMAIN =
+    "students.studystudio-999a2.firebaseapp.com";
+
   let currentUser = null;
+  let currentProfile = null;
   let currentIsAdmin = false;
   let authReady = false;
 
-  // 2. CSS
+  /* =======================================================
+     CSS
+  ======================================================= */
+
   const style = document.createElement("style");
 
   style.textContent = `
     .ss-account-area {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-      flex-wrap: wrap;
+      display:flex;
+      align-items:center;
+      justify-content:flex-end;
+      gap:8px;
+      flex-wrap:wrap;
     }
 
     .ss-account-btn {
-      padding: 10px 16px;
-      border-radius: 14px;
-      background: #7564d8;
-      color: white;
-      font-size: 13px;
-      font-weight: 800;
-      cursor: pointer;
-      transition: .2s;
-    }
-
-    .ss-account-btn:hover {
-      background: #5e4bc4;
-      transform: translateY(-1px);
-    }
-
-    .ss-modal {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      background: #17142b99;
-      backdrop-filter: blur(8px);
-      display: grid;
-      place-items: center;
-      padding: 16px;
-    }
-
-    .ss-modal.hidden {
-      display: none !important;
-    }
-
-    .ss-panel {
-      width: 100%;
-      max-width: 440px;
-      max-height: 90vh;
-      overflow-y: auto;
-      background: white;
-      padding: 28px;
-      border-radius: 26px;
-      box-shadow: 0 20px 60px #0002;
-    }
-
-    .ss-input {
-      width: 100%;
-      padding: 13px 15px;
-      border: 1px solid #e5e1f0;
-      border-radius: 13px;
-      outline: none;
-      margin-top: 7px;
-      margin-bottom: 15px;
-      font-size: 14px;
-      box-sizing: border-box;
-    }
-
-    .ss-input:focus {
-      border-color: #7564d8;
-      box-shadow: 0 0 0 3px #7564d822;
-    }
-
-    .ss-primary {
-      width: 100%;
-      padding: 13px;
-      background: #7564d8;
-      color: white;
-      border-radius: 13px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-
-    .ss-primary:disabled {
-      opacity: .6;
-      cursor: not-allowed;
-    }
-
-    .ss-secondary {
-      padding: 10px 14px;
-      background: #f2effb;
-      color: #6753c6;
-      border-radius: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .ss-admin-card {
-      padding: 18px;
-      background: #f7f5ff;
-      border: 1px solid #e9e3ff;
-      border-radius: 17px;
+      padding:10px 16px;
+      border:0;
+      border-radius:14px;
+      background:#7564d8;
+      color:white;
+      font-size:13px;
+      font-weight:800;
+      cursor:pointer;
     }
 
     .ss-user-label {
-      max-width: 220px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      padding: 10px 13px;
-      border-radius: 12px;
-      background: white;
-      color: #475569;
-      font-size: 12px;
-      font-weight: 700;
+      max-width:230px;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+      padding:10px 13px;
+      border-radius:12px;
+      background:white;
+      color:#475569;
+      font-size:12px;
+      font-weight:700;
+    }
+
+    .ss-auth-modal {
+      position:fixed;
+      inset:0;
+      z-index:100000;
+      display:grid;
+      place-items:center;
+      padding:16px;
+      background:#17142b99;
+      backdrop-filter:blur(8px);
+    }
+
+    .ss-auth-modal.hidden {
+      display:none !important;
+    }
+
+    .ss-auth-panel {
+      width:100%;
+      max-width:430px;
+      max-height:90vh;
+      overflow:auto;
+      padding:26px;
+      border-radius:25px;
+      background:white;
+      box-shadow:0 20px 60px #0002;
+    }
+
+    .ss-auth-input {
+      width:100%;
+      box-sizing:border-box;
+      margin:7px 0 15px;
+      padding:13px 15px;
+      border:1px solid #e5e1f0;
+      border-radius:13px;
+      outline:none;
+      font:inherit;
+    }
+
+    .ss-auth-input:focus {
+      border-color:#7564d8;
+      box-shadow:0 0 0 3px #7564d822;
+    }
+
+    .ss-auth-primary {
+      width:100%;
+      padding:13px;
+      border:0;
+      border-radius:13px;
+      background:#7564d8;
+      color:white;
+      font-weight:800;
+      cursor:pointer;
+    }
+
+    .ss-auth-primary:disabled {
+      opacity:.6;
+      cursor:not-allowed;
+    }
+
+    .ss-auth-message {
+      min-height:20px;
+      margin-top:12px;
+      font-size:13px;
+      line-height:1.5;
     }
   `;
 
   document.head.appendChild(style);
 
-  // 3. TẠO KHU VỰC TÀI KHOẢN
+  /* =======================================================
+     ACCOUNT AREA
+  ======================================================= */
+
   function createAccountArea() {
-    let area = document.getElementById("ssAccountArea");
+    let area = $("ssAccountArea");
 
     if (area) return area;
 
@@ -151,16 +152,13 @@
     area.className = "ss-account-area";
 
     const header = document.querySelector("#studyHome header");
+    const home = $("studyHome");
 
     if (header) {
       header.appendChild(area);
-    } else {
-      const home = document.getElementById("studyHome");
-
-      if (home) {
-        area.style.marginBottom = "16px";
-        home.prepend(area);
-      }
+    } else if (home) {
+      area.style.marginBottom = "16px";
+      home.prepend(area);
     }
 
     return area;
@@ -168,320 +166,233 @@
 
   const accountArea = createAccountArea();
 
-  // 4. MODAL ĐĂNG NHẬP / ĐĂNG KÝ
-  const modal = document.createElement("div");
+  /* =======================================================
+     LOGIN MODAL
+  ======================================================= */
 
-  modal.id = "ssAuthModal";
-  modal.className = "ss-modal hidden";
+  let modal = $("ssAuthModal");
 
-  modal.innerHTML = `
-    <div class="ss-panel">
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "ssAuthModal";
+    modal.className = "ss-auth-modal hidden";
 
-      <div class="flex items-center justify-between mb-5">
-        <div>
-          <div class="text-xs font-extrabold tracking-widest text-violet-500">
-            STUDY STUDIO
+    modal.innerHTML = `
+      <div class="ss-auth-panel">
+
+        <div style="
+          display:flex;
+          justify-content:space-between;
+          align-items:center;
+          gap:12px;
+          margin-bottom:22px;
+        ">
+          <div>
+            <div style="
+              color:#7564d8;
+              font-size:11px;
+              font-weight:900;
+              letter-spacing:2px;
+            ">
+              STUDY STUDIO
+            </div>
+
+            <h2 style="
+              margin:5px 0 0;
+              color:#1e293b;
+              font-size:24px;
+              font-weight:900;
+            ">
+              Đăng nhập
+            </h2>
           </div>
 
-          <h2 class="text-2xl font-extrabold mt-1">
-            Tài khoản
-          </h2>
-        </div>
-
-        <button type="button" id="ssCloseAuth"
-          class="bg-slate-100 rounded-xl px-3 py-2 font-bold">
-          ✕
-        </button>
-      </div>
-
-      <div id="ssAuthForms">
-
-        <div class="grid grid-cols-2 gap-2 mb-5">
-          <button type="button" id="ssLoginTab"
-            class="ss-secondary">
-            Đăng nhập
-          </button>
-
-          <button type="button" id="ssRegisterTab"
-            class="ss-secondary">
-            Đăng ký
-          </button>
+          <button
+            type="button"
+            id="ssCloseAuth"
+            style="
+              border:0;
+              border-radius:12px;
+              padding:9px 13px;
+              background:#f1f5f9;
+              font-weight:800;
+              cursor:pointer;
+            "
+          >✕</button>
         </div>
 
         <form id="ssLoginForm">
 
-          <label class="text-sm font-bold">Email</label>
+          <label
+            for="ssLoginEmail"
+            style="font-size:13px;font-weight:800"
+          >
+            Tên đăng nhập hoặc email giáo viên
+          </label>
 
-          <input id="ssLoginEmail"
-            type="email"
-            class="ss-input"
-            required
-            autocomplete="email"
-            placeholder="Nhập email">
-
-          <label class="text-sm font-bold">Mật khẩu</label>
-
-          <input id="ssLoginPassword"
-            type="password"
-            class="ss-input"
-            required
-            autocomplete="current-password"
-            placeholder="Nhập mật khẩu">
-
-          <button class="ss-primary" type="submit">
-            Đăng nhập
-          </button>
-        </form>
-
-        <form id="ssRegisterForm" class="hidden">
-
-          <label class="text-sm font-bold">Tên hiển thị</label>
-
-          <input id="ssRegisterName"
+          <input
+            id="ssLoginEmail"
+            class="ss-auth-input"
             type="text"
-            class="ss-input"
             required
-            maxlength="50"
-            placeholder="Tên của em">
+            autocomplete="username"
+            placeholder="Nhập username"
+          >
 
-          <label class="text-sm font-bold">Email</label>
+          <label
+            for="ssLoginPassword"
+            style="font-size:13px;font-weight:800"
+          >
+            Mật khẩu
+          </label>
 
-          <input id="ssRegisterEmail"
-            type="email"
-            class="ss-input"
-            required
-            autocomplete="email"
-            placeholder="Email của em">
-
-          <label class="text-sm font-bold">Mật khẩu</label>
-
-          <input id="ssRegisterPassword"
+          <input
+            id="ssLoginPassword"
+            class="ss-auth-input"
             type="password"
-            class="ss-input"
             required
             minlength="6"
-            autocomplete="new-password"
-            placeholder="Ít nhất 6 ký tự">
+            autocomplete="current-password"
+            placeholder="Nhập mật khẩu"
+          >
 
-          <button class="ss-primary" type="submit">
-            Tạo tài khoản
+          <button
+            id="ssLoginButton"
+            class="ss-auth-primary"
+            type="submit"
+          >
+            Đăng nhập
           </button>
+
         </form>
 
-      </div>
+        <div
+          id="ssAuthMessage"
+          class="ss-auth-message"
+          role="status"
+          aria-live="polite"
+        ></div>
 
-      <div id="ssAuthMessage"
-        class="text-sm mt-4"
-        role="status"
-        aria-live="polite">
-      </div>
-
-    </div>
-  `;
-
-  document.body.appendChild(modal);
-
-  // 5. ADMIN DASHBOARD
-  const dashboard = document.createElement("div");
-
-  dashboard.id = "ssAdminDashboard";
-  dashboard.className = "ss-modal hidden";
-
-  dashboard.innerHTML = `
-    <div class="bg-white rounded-3xl p-6 sm:p-8
-      w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-
-      <div class="flex justify-between items-center gap-3 mb-7">
-        <div>
-          <div class="text-xs font-extrabold tracking-widest text-violet-500">
-            STUDY STUDIO
-          </div>
-
-          <h2 class="text-2xl font-extrabold text-slate-800">
-            Admin Dashboard
-          </h2>
-
-          <p class="text-sm text-slate-500 mt-1">
-            Trung tâm quản trị hệ thống
-          </p>
-        </div>
-
-        <button type="button" id="ssCloseDashboard"
-          class="bg-slate-100 rounded-xl px-4 py-2 font-bold">
-          Đóng ✕
-        </button>
-      </div>
-
-      <div class="rounded-2xl p-5 mb-5"
-        style="background:linear-gradient(120deg,#30275f,#7564d8,#46a99b);color:white">
-
-        <div class="text-xs font-bold opacity-80">
-          QUẢN TRỊ VIÊN
-        </div>
-
-        <div id="ssAdminEmail"
-          class="text-lg font-extrabold mt-2"></div>
-
-        <div class="text-xs mt-2 opacity-80">
-          Quyền quản trị được xác minh bằng Firestore.
-        </div>
-      </div>
-
-      <div class="grid sm:grid-cols-2 gap-4">
-
-        <div class="ss-admin-card">
-          <div class="text-3xl mb-3">📚</div>
-          <h3 class="font-extrabold text-lg">Ngân hàng đề</h3>
-          <p class="text-sm text-slate-500 mt-2">
-            Khu vực quản lý câu hỏi các môn học.
-          </p>
-          <div class="text-xs text-violet-600 font-bold mt-3">
-            Chức năng quản lý sẽ được kết nối tiếp.
-          </div>
-        </div>
-
-        <div class="ss-admin-card">
-          <div class="text-3xl mb-3">👥</div>
-          <h3 class="font-extrabold text-lg">Tài khoản</h3>
-          <p class="text-sm text-slate-500 mt-2">
-            Quản lý hồ sơ người học.
-          </p>
-          <div class="text-xs text-violet-600 font-bold mt-3">
-            Firebase Authentication
-          </div>
-        </div>
-
-        <div class="ss-admin-card">
-          <div class="text-3xl mb-3">📝</div>
-          <h3 class="font-extrabold text-lg">Bài tự luận</h3>
-          <p class="text-sm text-slate-500 mt-2">
-            Khu vực xem và chấm bài tự luận.
-          </p>
-        </div>
-
-        <div class="ss-admin-card">
-          <div class="text-3xl mb-3">📊</div>
-          <h3 class="font-extrabold text-lg">Thống kê</h3>
-          <p class="text-sm text-slate-500 mt-2">
-            Theo dõi hoạt động học tập.
-          </p>
-        </div>
+        <p style="
+          margin:17px 0 0;
+          color:#64748b;
+          font-size:12px;
+          line-height:1.6;
+        ">
+          Tài khoản học sinh được giáo viên cấp.
+          Nếu chưa có tài khoản, hãy liên hệ giáo viên.
+        </p>
 
       </div>
+    `;
 
-      <div class="mt-6 p-4 rounded-2xl bg-amber-50 text-amber-800 text-sm">
-        Chỉ tài khoản có document trong collection
-        <b>admins</b> mới được xác nhận là Admin.
-      </div>
-
-    </div>
-  `;
-
-  document.body.appendChild(dashboard);
-
-  // 6. CÁC HÀM HỖ TRỢ
-  function showAuthMessage(message, success = false) {
-    const box = document.getElementById("ssAuthMessage");
-
-    box.textContent = message;
-
-    box.className = success
-      ? "text-sm text-emerald-600 mt-4"
-      : "text-sm text-rose-500 mt-4";
+    document.body.appendChild(modal);
   }
 
-  function showMessage(message) {
-    if (typeof window.showToast === "function") {
-      window.showToast(message);
-    } else {
-      alert(message);
-    }
+  /* =======================================================
+     HELPERS
+  ======================================================= */
+
+  function showMessage(message, success = false) {
+    const box = $("ssAuthMessage");
+    if (!box) return;
+
+    box.textContent = message;
+    box.style.color = success ? "#059669" : "#e11d48";
   }
 
   function openAuth() {
     modal.classList.remove("hidden");
-    switchForm("login");
+    showMessage("");
+    $("ssLoginEmail")?.focus();
   }
 
   function closeAuth() {
     modal.classList.add("hidden");
   }
 
-  function switchForm(mode) {
-    const login = document.getElementById("ssLoginForm");
-    const register = document.getElementById("ssRegisterForm");
+  function getLoginEmail(value) {
+    const input = String(value || "").trim();
 
-    login.classList.toggle("hidden", mode !== "login");
-    register.classList.toggle("hidden", mode !== "register");
+    // Giáo viên/Admin vẫn dùng email thật.
+    if (input.includes("@")) {
+      return input.toLowerCase();
+    }
 
-    showAuthMessage("");
+    // Học sinh dùng username.
+    const username = input.toLowerCase();
 
-    document.getElementById("ssLoginTab").style.background =
-      mode === "login" ? "#e8e2ff" : "#f2effb";
+    if (!/^[a-z0-9._-]{3,20}$/.test(username)) {
+      throw new Error(
+        "Username phải dài 3–20 ký tự và chỉ gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang."
+      );
+    }
 
-    document.getElementById("ssRegisterTab").style.background =
-      mode === "register" ? "#e8e2ff" : "#f2effb";
+    return `${username}@${STUDENT_EMAIL_DOMAIN}`;
   }
 
-  function getFriendlyError(error) {
+  function friendlyError(error) {
     const messages = {
-      "auth/email-already-in-use": "Email này đã được đăng ký.",
-      "auth/invalid-email": "Địa chỉ email không hợp lệ.",
-      "auth/weak-password": "Mật khẩu cần ít nhất 6 ký tự.",
       "auth/user-not-found": "Không tìm thấy tài khoản.",
       "auth/wrong-password": "Mật khẩu không chính xác.",
-      "auth/invalid-credential": "Email hoặc mật khẩu không chính xác.",
+      "auth/invalid-credential": "Username/email hoặc mật khẩu không chính xác.",
       "auth/too-many-requests": "Em thử lại sau ít phút nhé.",
-      "auth/network-request-failed": "Không thể kết nối mạng. Kiểm tra Internet nhé.",
-      "permission-denied": "Firestore chưa cho phép thao tác này."
+      "auth/network-request-failed": "Không thể kết nối mạng.",
+      "auth/user-disabled": "Tài khoản này đã bị khóa."
     };
 
     return messages[error.code] ||
       error.message ||
-      "Đã xảy ra lỗi. Em thử lại nhé.";
+      "Đã xảy ra lỗi. Vui lòng thử lại.";
   }
 
-  // 7. HIỂN THỊ KHU VỰC TÀI KHOẢN
+  /* =======================================================
+     ACCOUNT UI
+  ======================================================= */
+
   function updateAccountArea() {
     if (!accountArea) return;
 
     accountArea.innerHTML = "";
 
     if (!currentUser) {
-      const loginButton = document.createElement("button");
+      const button = document.createElement("button");
 
-      loginButton.type = "button";
-      loginButton.className = "ss-account-btn";
-      loginButton.textContent = "Đăng nhập";
-      loginButton.onclick = openAuth;
+      button.type = "button";
+      button.className = "ss-account-btn";
+      button.textContent = "Đăng nhập";
+      button.addEventListener("click", openAuth);
 
-      accountArea.appendChild(loginButton);
+      accountArea.appendChild(button);
       return;
     }
 
-    const userLabel = document.createElement("span");
+    const label = document.createElement("span");
+    label.className = "ss-user-label";
 
-    userLabel.className = "ss-user-label";
-    userLabel.textContent =
-      currentUser.email || currentUser.displayName || "Tài khoản";
+    label.textContent =
+      currentProfile?.displayName ||
+      currentUser.displayName ||
+      currentProfile?.username ||
+      currentUser.email ||
+      "Tài khoản";
 
-    accountArea.appendChild(userLabel);
+    accountArea.appendChild(label);
 
     if (currentIsAdmin) {
       const adminButton = document.createElement("button");
 
       adminButton.type = "button";
       adminButton.className = "ss-account-btn";
-      adminButton.textContent = "⚙ Admin";
+      adminButton.textContent = "⚙️ Quản trị";
 
-      adminButton.onclick = () => {
-        if (!currentIsAdmin || !currentUser) return;
-
-        document.getElementById("ssAdminEmail").textContent =
-          currentUser.email || "";
-
-        dashboard.classList.remove("hidden");
-      };
+      adminButton.addEventListener("click", () => {
+        if (window.StudyAdmin?.open) {
+          window.StudyAdmin.open();
+        } else {
+          alert("Bảng quản trị chưa sẵn sàng.");
+        }
+      });
 
       accountArea.appendChild(adminButton);
     }
@@ -489,159 +400,85 @@
     const logoutButton = document.createElement("button");
 
     logoutButton.type = "button";
-    logoutButton.className = "ss-secondary";
+    logoutButton.className = "ss-account-btn";
+    logoutButton.style.background = "#64748b";
     logoutButton.textContent = "Đăng xuất";
 
-    logoutButton.onclick = async () => {
+    logoutButton.addEventListener("click", async () => {
       try {
         await auth.signOut();
-        showMessage("Đã đăng xuất.");
       } catch (error) {
-        showMessage(getFriendlyError(error));
+        alert(friendlyError(error));
       }
-    };
+    });
 
     accountArea.appendChild(logoutButton);
   }
 
-  // Hiển thị nút ngay khi script khởi chạy
-  updateAccountArea();
+  /* =======================================================
+     LOGIN
+  ======================================================= */
 
-  // 8. ĐĂNG NHẬP
-  document.getElementById("ssLoginForm")
-    .addEventListener("submit", async event => {
-      event.preventDefault();
+  $("ssLoginForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
 
-      const email =
-        document.getElementById("ssLoginEmail").value.trim();
+    const button = $("ssLoginButton");
+    const usernameOrEmail = $("ssLoginEmail")?.value;
+    const password = $("ssLoginPassword")?.value || "";
 
-      const password =
-        document.getElementById("ssLoginPassword").value;
+    try {
+      button.disabled = true;
+      button.textContent = "Đang đăng nhập...";
 
-      const button = event.submitter;
+      showMessage("Đang xác thực tài khoản...", true);
 
-      try {
-        if (button) button.disabled = true;
+      const email = getLoginEmail(usernameOrEmail);
 
-        showAuthMessage("Đang đăng nhập...", true);
+      await auth.signInWithEmailAndPassword(email, password);
 
-        await auth.signInWithEmailAndPassword(email, password);
+      closeAuth();
 
-        closeAuth();
-        showMessage("Đăng nhập thành công!");
+    } catch (error) {
+      showMessage(friendlyError(error));
+    } finally {
+      button.disabled = false;
+      button.textContent = "Đăng nhập";
+    }
+  });
 
-      } catch (error) {
-        showAuthMessage(getFriendlyError(error));
-      } finally {
-        if (button) button.disabled = false;
-      }
-    });
-
-  // 9. ĐĂNG KÝ
-  document.getElementById("ssRegisterForm")
-    .addEventListener("submit", async event => {
-      event.preventDefault();
-
-      const name =
-        document.getElementById("ssRegisterName").value.trim();
-
-      const email =
-        document.getElementById("ssRegisterEmail").value.trim();
-
-      const password =
-        document.getElementById("ssRegisterPassword").value;
-
-      const button = event.submitter;
-
-      try {
-        if (button) button.disabled = true;
-
-        showAuthMessage("Đang tạo tài khoản...", true);
-
-        const credential =
-          await auth.createUserWithEmailAndPassword(email, password);
-
-        await db.collection("profiles")
-          .doc(credential.user.uid)
-          .set({
-            displayName: name,
-            email: email,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
-
-        await credential.user.updateProfile({
-          displayName: name
-        });
-
-        closeAuth();
-        showMessage("Tạo tài khoản thành công!");
-
-      } catch (error) {
-        showAuthMessage(getFriendlyError(error));
-      } finally {
-        if (button) button.disabled = false;
-      }
-    });
-
-  // 10. CÁC NÚT GIAO DIỆN
-  document.getElementById("ssCloseAuth").onclick = closeAuth;
-
-  document.getElementById("ssLoginTab").onclick =
-    () => switchForm("login");
-
-  document.getElementById("ssRegisterTab").onclick =
-    () => switchForm("register");
-
-  document.getElementById("ssCloseDashboard").onclick = () => {
-    dashboard.classList.add("hidden");
-  };
+  $("ssCloseAuth")?.addEventListener("click", closeAuth);
 
   modal.addEventListener("click", event => {
     if (event.target === modal) closeAuth();
   });
 
-  dashboard.addEventListener("click", event => {
-    if (event.target === dashboard) {
-      dashboard.classList.add("hidden");
-    }
-  });
-
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-      closeAuth();
-      dashboard.classList.add("hidden");
-    }
+    if (event.key === "Escape") closeAuth();
   });
 
-  // 11. XÁC MINH TÀI KHOẢN VÀ QUYỀN ADMIN
+  /* =======================================================
+     AUTH STATE
+  ======================================================= */
+
   auth.onAuthStateChanged(async user => {
-    currentUser = user;
+    currentUser = user || null;
+    currentProfile = null;
     currentIsAdmin = false;
     authReady = false;
 
-    // Cập nhật ngay trạng thái giao diện
     updateAccountArea();
 
     if (user) {
       try {
-        const adminDoc = await db.collection("admins")
-          .doc(user.uid)
-          .get();
+        const [adminDoc, profileDoc] = await Promise.all([
+          db.collection("admins").doc(user.uid).get(),
+          db.collection("profiles").doc(user.uid).get()
+        ]);
 
         currentIsAdmin = adminDoc.exists;
-
-        const profileRef = db.collection("profiles").doc(user.uid);
-        const profileDoc = await profileRef.get();
-
-        if (!profileDoc.exists) {
-          await profileRef.set({
-            displayName: user.displayName || "",
-            email: user.email || "",
-            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
-        }
+        currentProfile = profileDoc.exists
+          ? profileDoc.data()
+          : null;
 
         console.log(
           currentIsAdmin
@@ -650,21 +487,44 @@
         );
 
       } catch (error) {
-        console.error(
-          "Study Studio: Không thể xác minh tài khoản:",
-          error
-        );
-
+        console.error("Auth profile error:", error);
         currentIsAdmin = false;
       }
     }
 
     authReady = true;
+
+    window.StudySession = {
+      get user() {
+        return currentUser;
+      },
+      get profile() {
+        return currentProfile;
+      },
+      get isAdmin() {
+        return currentIsAdmin;
+      },
+      get ready() {
+        return authReady;
+      }
+    };
+
     updateAccountArea();
+
+    window.dispatchEvent(
+      new CustomEvent("study-session-ready", {
+        detail: {
+          user,
+          profile: currentProfile,
+          isAdmin: currentIsAdmin
+        }
+      })
+    );
   });
 
-  // 12. KHỞI TẠO
-  switchForm("login");
+  // Không cho đăng ký công khai qua form cũ nếu còn trong HTML.
+  $("ssRegisterTab")?.remove();
+  $("ssRegisterForm")?.remove();
 
-  console.log("Study Studio: Authentication module loaded.");
+  console.log("Study Studio Authentication v3.0 ready.");
 })();

@@ -1,20 +1,18 @@
 
 /* =====================================================
-   STUDY STUDIO — WORD MATCH GRADING SERVER
+   STUDY STUDIO — WORD MATCH + RUBRIC GRADING SERVER
    api/grade-essay.js
 
-   Features:
-   - Verify Firebase user
-   - Verify ownership of attempt
+   - Firebase authentication
+   - Verify attempt ownership
    - Read private answer keys on server only
-   - Grade MCQ / TRUE-FALSE / SHORT
-   - Grade ESSAY by exact word matching
+   - MCQ / TRUE-FALSE / SHORT grading
+   - ESSAY grading by reference answer or rubric
+   - Vietnamese accent preservation
    - Ignore word order, capitalization and punctuation
-   - Preserve Vietnamese accents
    - Show matched / missing / extra words
    - Save results securely
-   - Allow retry if grading fails
-   - No OpenAI API required
+   - Release grading lock after failure
 ===================================================== */
 
 "use strict";
@@ -23,7 +21,7 @@ const admin = require("firebase-admin");
 const crypto = require("crypto");
 
 /* =====================================================
-   1. CONFIGURATION
+   1. FIREBASE CONFIGURATION
 ===================================================== */
 
 function getFirebaseAdmin() {
@@ -49,11 +47,9 @@ function send(res, status, data) {
 }
 
 /* =====================================================
-   2. TEXT NORMALIZATION
+   2. TEXT HELPERS
 ===================================================== */
 
-// Giữ nguyên dấu tiếng Việt.
-// Chỉ bỏ chữ hoa/thường, dấu câu và khoảng trắng thừa.
 function normalize(value) {
   return String(value ?? "")
     .toLocaleLowerCase("vi")
@@ -63,13 +59,9 @@ function normalize(value) {
     .replace(/\s+/g, " ");
 }
 
-// Tách văn bản thành từng từ.
 function tokenize(value) {
   const normalized = normalize(value);
-
-  return normalized
-    ? normalized.split(" ")
-    : [];
+  return normalized ? normalized.split(" ") : [];
 }
 
 function parseBoolean(value) {
@@ -102,8 +94,11 @@ function getMaxPoints(question) {
 
 function roundNumber(value, digits = 2) {
   const factor = Math.pow(10, digits);
-
   return Math.round(value * factor) / factor;
+}
+
+function safeArray(value) {
+  return Array.isArray(value) ? value : [];
 }
 
 /* =====================================================
@@ -113,6 +108,7 @@ function roundNumber(value, digits = 2) {
 function getExpectedAnswer(key) {
   if (key && typeof key === "object" && !Array.isArray(key)) {
     return (
+      key.referenceAnswer ??
       key.answer ??
       key.correct ??
       key.correctAnswer ??
@@ -131,15 +127,21 @@ function getAcceptedAnswers(key) {
 
   if (key && typeof key === "object") {
     const values = [
+      key.acceptedAnswers,
       key.answer,
       key.correct,
       key.correctAnswer,
       key.value,
-      ...(Array.isArray(key.accepted) ? key.accepted : [])
+      key.accepted
     ];
 
     return values
-      .filter(value => value !== undefined && value !== null)
+      .flatMap(value =>
+        Array.isArray(value) ? value : [value]
+      )
+      .filter(value =>
+        value !== undefined && value !== null
+      )
       .map(String);
   }
 
@@ -155,14 +157,33 @@ function getAcceptedAnswers(key) {
 function gradeObjective(question, studentAnswer, key) {
   const maxPoints = getMaxPoints(question);
 
+  if (!key) {
+    return {
+      questionId: question.id,
+      type: question.type,
+      maxPoints,
+      earnedPoints: 0,
+      status: "ungraded",
+      feedback: "Chưa có đáp án chấm cho câu hỏi này."
+    };
+  }
+
+  // MULTIPLE CHOICE
   if (question.type === "mcq") {
-    const expected = normalize(getExpectedAnswer(key));
+    const correctIndex = Number(key.correctOption);
+
+    const expectedLetter =
+      Number.isInteger(correctIndex) &&
+      correctIndex >= 0 &&
+      correctIndex < 26
+        ? String.fromCharCode(65 + correctIndex)
+        : "";
+
     const actual = normalize(studentAnswer);
 
     const correct =
-      expected.length > 0 &&
-      actual.length > 0 &&
-      expected === actual;
+      expectedLetter !== "" &&
+      actual === normalize(expectedLetter);
 
     return {
       questionId: question.id,
@@ -176,11 +197,9 @@ function gradeObjective(question, studentAnswer, key) {
     };
   }
 
+  // TRUE / FALSE
   if (question.type === "tf") {
-    const expected =
-      key && typeof key === "object" && !Array.isArray(key)
-        ? key
-        : {};
+    const statements = safeArray(key.statements);
 
     const submitted =
       studentAnswer &&
@@ -189,36 +208,53 @@ function gradeObjective(question, studentAnswer, key) {
         ? studentAnswer
         : {};
 
-    const entries = Object.entries(expected);
-
-    if (!entries.length) {
+    if (!statements.length) {
       return {
         questionId: question.id,
         type: "tf",
         maxPoints,
         earnedPoints: 0,
         status: "ungraded",
-        feedback: "Chưa có đáp án chấm cho câu hỏi này."
+        feedback: "Chưa có đáp án đúng/sai."
       };
     }
 
     let correctCount = 0;
+    let gradedCount = 0;
 
-    for (const [statementId, expectedValue] of entries) {
-      const actual = parseBoolean(submitted[statementId]);
-      const expectedBool = parseBoolean(expectedValue);
+    for (const statement of statements) {
+      const actual = parseBoolean(
+        submitted[statement.id]
+      );
 
-      if (
-        actual !== null &&
-        expectedBool !== null &&
-        actual === expectedBool
-      ) {
+      const expected = parseBoolean(
+        statement.answer
+      );
+
+      if (expected === null) continue;
+
+      gradedCount++;
+
+      if (actual !== null && actual === expected) {
         correctCount++;
       }
     }
 
-    const earnedPoints =
-      maxPoints * correctCount / entries.length;
+    if (!gradedCount) {
+      return {
+        questionId: question.id,
+        type: "tf",
+        maxPoints,
+        earnedPoints: 0,
+        status: "ungraded",
+        feedback: "Đáp án đúng/sai chưa hợp lệ."
+      };
+    }
+
+    const earnedPoints = roundNumber(
+      maxPoints * correctCount / gradedCount,
+      2
+    );
 
     return {
       questionId: question.id,
@@ -226,15 +262,16 @@ function gradeObjective(question, studentAnswer, key) {
       maxPoints,
       earnedPoints,
       status:
-        correctCount === entries.length
+        correctCount === gradedCount
           ? "correct"
           : correctCount > 0
             ? "partial"
             : "incorrect",
-      feedback: `${correctCount}/${entries.length} ý đúng.`
+      feedback: `${correctCount}/${gradedCount} ý đúng.`
     };
   }
 
+  // SHORT ANSWER
   if (question.type === "short") {
     const accepted = getAcceptedAnswers(key)
       .map(normalize)
@@ -262,27 +299,8 @@ function gradeObjective(question, studentAnswer, key) {
 }
 
 /* =====================================================
-   5. ESSAY WORD MATCHING
+   5. WORD COMPARISON
 ===================================================== */
-
-/*
-  Cách tính:
-
-  - Matched: số từ khớp với đáp án.
-  - Missing: từ có trong đáp án nhưng học sinh chưa viết.
-  - Extra: từ học sinh viết thêm nhưng không có trong đáp án.
-
-  Không yêu cầu từ đúng thứ tự.
-  Từ lặp lại vẫn được kiểm tra số lần xuất hiện.
-
-  Percentage sử dụng F1:
-  Precision = matched / số từ học sinh viết
-  Recall = matched / số từ trong đáp án
-
-  F1 = 2 * Precision * Recall / (Precision + Recall)
-
-  Nhờ vậy, viết thiếu hoặc viết thừa đều ảnh hưởng điểm.
-*/
 
 function compareWords(referenceAnswer, studentAnswer) {
   const expectedWords = tokenize(referenceAnswer);
@@ -292,12 +310,14 @@ function compareWords(referenceAnswer, studentAnswer) {
     return {
       graded: false,
       percentage: 0,
+      precision: 0,
+      recall: 0,
       matchedCount: 0,
       expectedCount: 0,
       actualCount: actualWords.length,
+      matchedWords: [],
       missingWords: [],
-      extraWords: [],
-      matchedWords: []
+      extraWords: []
     };
   }
 
@@ -324,7 +344,6 @@ function compareWords(referenceAnswer, studentAnswer) {
 
   let matchedCount = 0;
 
-  // Đối chiếu từng từ, không quan tâm thứ tự.
   for (const [word, expectedCount] of expectedCounts) {
     const actualCount = actualCounts.get(word) || 0;
 
@@ -342,7 +361,6 @@ function compareWords(referenceAnswer, studentAnswer) {
     }
   }
 
-  // Tìm các từ học sinh viết thêm.
   for (const [word, actualCount] of actualCounts) {
     const expectedCount = expectedCounts.get(word) || 0;
     const extra = Math.max(0, actualCount - expectedCount);
@@ -352,17 +370,18 @@ function compareWords(referenceAnswer, studentAnswer) {
     }
   }
 
-  const precision = actualWords.length > 0
+  const precision = actualWords.length
     ? matchedCount / actualWords.length
     : 0;
 
-  const recall = expectedWords.length > 0
+  const recall = expectedWords.length
     ? matchedCount / expectedWords.length
     : 0;
 
-  const f1 = precision + recall > 0
-    ? 2 * precision * recall / (precision + recall)
-    : 0;
+  const f1 =
+    precision + recall > 0
+      ? 2 * precision * recall / (precision + recall)
+      : 0;
 
   return {
     graded: true,
@@ -372,26 +391,226 @@ function compareWords(referenceAnswer, studentAnswer) {
     matchedCount,
     expectedCount: expectedWords.length,
     actualCount: actualWords.length,
+    matchedWords,
     missingWords,
-    extraWords,
-    matchedWords
+    extraWords
   };
 }
 
 /* =====================================================
-   6. BUILD ESSAY RESULT
+   6. RUBRIC HELPERS
 ===================================================== */
 
-function gradeEssay(question, studentAnswer, key) {
+function getRubricCriteria(rubric) {
+  if (Array.isArray(rubric)) {
+    return rubric;
+  }
+
+  if (!rubric || typeof rubric !== "object") {
+    return [];
+  }
+
+  if (Array.isArray(rubric.criteria)) {
+    return rubric.criteria;
+  }
+
+  if (Array.isArray(rubric.items)) {
+    return rubric.items;
+  }
+
+  if (Array.isArray(rubric.points)) {
+    return rubric.points;
+  }
+
+  return [];
+}
+
+function getCriterionText(criterion) {
+  if (typeof criterion === "string") {
+    return criterion;
+  }
+
+  if (!criterion || typeof criterion !== "object") {
+    return "";
+  }
+
+  const keywords =
+    criterion.keywords ??
+    criterion.requiredKeywords ??
+    criterion.acceptedKeywords;
+
+  if (Array.isArray(keywords) && keywords.length) {
+    return keywords.join(" ");
+  }
+
+  return String(
+    criterion.description ??
+    criterion.text ??
+    criterion.title ??
+    criterion.name ??
+    criterion.criterion ??
+    ""
+  );
+}
+
+function getCriterionPoints(criterion) {
+  if (!criterion || typeof criterion !== "object") {
+    return 1;
+  }
+
+  const value = Number(
+    criterion.maxPoints ??
+    criterion.points ??
+    criterion.score ??
+    criterion.weight
+  );
+
+  return Number.isFinite(value) && value > 0
+    ? value
+    : 1;
+}
+
+/* =====================================================
+   7. ESSAY RUBRIC GRADING
+===================================================== */
+
+function gradeEssayByRubric(
+  question,
+  studentAnswer,
+  rubric
+) {
   const maxPoints = getMaxPoints(question);
+  const criteria = getRubricCriteria(rubric);
 
-  const referenceAnswer = String(
-    getExpectedAnswer(key) ?? ""
-  ).trim();
+  if (!criteria.length) return null;
 
-  const actualAnswer = String(
-    studentAnswer ?? ""
-  ).trim();
+  const actualAnswer = String(studentAnswer ?? "").trim();
+
+  if (!actualAnswer) {
+    return {
+      questionId: question.id,
+      type: "essay",
+      maxPoints,
+      earnedPoints: 0,
+      percentage: 0,
+      passed: false,
+      status: "incorrect",
+      feedback: "Em chưa trả lời câu hỏi này.",
+      criterionResults: [],
+      gradingMethod: "rubric-word-matching"
+    };
+  }
+
+  const validCriteria = criteria
+    .map((criterion, index) => ({
+      criterion,
+      index,
+      text: getCriterionText(criterion),
+      points: getCriterionPoints(criterion)
+    }))
+    .filter(item => item.text.trim());
+
+  if (!validCriteria.length) return null;
+
+  const totalRubricPoints = validCriteria.reduce(
+    (sum, item) => sum + item.points,
+    0
+  );
+
+  let earnedRubricPoints = 0;
+
+  const criterionResults = [];
+
+  for (const item of validCriteria) {
+    const comparison = compareWords(
+      item.text,
+      actualAnswer
+    );
+
+    const criterionEarned = roundNumber(
+      item.points * comparison.percentage / 100,
+      2
+    );
+
+    earnedRubricPoints += criterionEarned;
+
+    criterionResults.push({
+      criterionIndex: item.index,
+      criterion:
+        typeof item.criterion === "string"
+          ? item.criterion
+          : String(
+              item.criterion.title ??
+              item.criterion.name ??
+              item.criterion.text ??
+              item.criterion.description ??
+              `Tiêu chí ${item.index + 1}`
+            ),
+      maxPoints: item.points,
+      earnedPoints: criterionEarned,
+      percentage: comparison.percentage,
+      status:
+        comparison.percentage >= 80
+          ? "passed"
+          : "not-passed",
+      matchedWords: comparison.matchedWords,
+      missingWords: comparison.missingWords
+    });
+  }
+
+  const percentage = totalRubricPoints > 0
+    ? roundNumber(
+        earnedRubricPoints / totalRubricPoints * 100,
+        1
+      )
+    : 0;
+
+  const earnedPoints = roundNumber(
+    maxPoints * percentage / 100,
+    2
+  );
+
+  const passed = percentage >= 80;
+
+  return {
+    questionId: question.id,
+    type: "essay",
+    maxPoints,
+    earnedPoints,
+    percentage,
+    passed,
+    status:
+      percentage >= 80
+        ? "correct"
+        : percentage > 0
+          ? "partial"
+          : "incorrect",
+    feedback: passed
+      ? "Đạt yêu cầu theo các tiêu chí chấm."
+      : "Chưa đạt yêu cầu. Em cần bổ sung các ý còn thiếu.",
+    criterionResults,
+    gradingMethod: "rubric-word-matching"
+  };
+}
+
+/* =====================================================
+   8. ESSAY REFERENCE ANSWER GRADING
+===================================================== */
+
+function gradeEssay(question, studentAnswer, key, rubric) {
+  const maxPoints = getMaxPoints(question);
+  const actualAnswer = String(studentAnswer ?? "").trim();
+
+  // Ưu tiên chấm theo rubric nếu có.
+  const rubricResult = gradeEssayByRubric(
+    question,
+    actualAnswer,
+    rubric
+  );
+
+  if (rubricResult) {
+    return rubricResult;
+  }
 
   if (!actualAnswer) {
     return {
@@ -402,11 +621,19 @@ function gradeEssay(question, studentAnswer, key) {
       status: "incorrect",
       feedback: "Em chưa trả lời câu hỏi này.",
       percentage: 0,
+      passed: false,
       matchedWords: [],
       missingWords: [],
-      extraWords: []
+      extraWords: [],
+      gradingMethod: "exact-word-matching"
     };
   }
+
+  const referenceAnswer = String(
+    key?.referenceAnswer ??
+    getExpectedAnswer(key) ??
+    ""
+  ).trim();
 
   if (!referenceAnswer) {
     return {
@@ -415,11 +642,13 @@ function gradeEssay(question, studentAnswer, key) {
       maxPoints,
       earnedPoints: 0,
       status: "ungraded",
-      feedback: "Giáo viên chưa nhập đáp án chuẩn cho câu này.",
+      feedback: "Giáo viên chưa nhập đáp án chuẩn hoặc tiêu chí chấm.",
       percentage: 0,
+      passed: false,
       matchedWords: [],
       missingWords: [],
-      extraWords: []
+      extraWords: [],
+      gradingMethod: "exact-word-matching"
     };
   }
 
@@ -430,7 +659,6 @@ function gradeEssay(question, studentAnswer, key) {
 
   const percentage = comparison.percentage;
 
-  // Điểm được tính theo phần trăm khớp từ.
   const earnedPoints = roundNumber(
     maxPoints * percentage / 100,
     2
@@ -438,7 +666,7 @@ function gradeEssay(question, studentAnswer, key) {
 
   const passed = percentage >= 80;
 
-  let feedback = "";
+  let feedback;
 
   if (percentage >= 90) {
     feedback = "Rất tốt! Bài làm khớp gần như đầy đủ đáp án.";
@@ -461,29 +689,23 @@ function gradeEssay(question, studentAnswer, key) {
         : percentage > 0
           ? "partial"
           : "incorrect",
-
     percentage,
     passed,
-
     feedback,
-
     matchedCount: comparison.matchedCount,
     expectedCount: comparison.expectedCount,
     actualCount: comparison.actualCount,
-
     precision: comparison.precision,
     recall: comparison.recall,
-
     matchedWords: comparison.matchedWords,
     missingWords: comparison.missingWords,
     extraWords: comparison.extraWords,
-
     gradingMethod: "exact-word-matching"
   };
 }
 
 /* =====================================================
-   7. CLAIM ATTEMPT FOR GRADING
+   9. CLAIM ATTEMPT FOR GRADING
 ===================================================== */
 
 async function claimAttempt(db, attemptRef, uid, token) {
@@ -491,17 +713,13 @@ async function claimAttempt(db, attemptRef, uid, token) {
     const snapshot = await transaction.get(attemptRef);
 
     if (!snapshot.exists) {
-      return {
-        error: "NOT_FOUND"
-      };
+      return { error: "NOT_FOUND" };
     }
 
     const attempt = snapshot.data();
 
     if (attempt.studentId !== uid) {
-      return {
-        error: "FORBIDDEN"
-      };
+      return { error: "FORBIDDEN" };
     }
 
     if (attempt.status === "graded") {
@@ -512,9 +730,7 @@ async function claimAttempt(db, attemptRef, uid, token) {
     }
 
     if (attempt.status !== "submitted") {
-      return {
-        error: "NOT_READY"
-      };
+      return { error: "NOT_READY" };
     }
 
     transaction.update(attemptRef, {
@@ -532,38 +748,43 @@ async function claimAttempt(db, attemptRef, uid, token) {
 }
 
 /* =====================================================
-   8. RELEASE ATTEMPT AFTER FAILURE
+   10. RELEASE ATTEMPT AFTER FAILURE
 ===================================================== */
 
 async function releaseAttempt(attemptRef, token) {
   try {
-    await admin.firestore().runTransaction(async transaction => {
-      const snapshot = await transaction.get(attemptRef);
+    await admin.firestore().runTransaction(
+      async transaction => {
+        const snapshot = await transaction.get(attemptRef);
 
-      if (!snapshot.exists) return;
+        if (!snapshot.exists) return;
 
-      const data = snapshot.data();
+        const data = snapshot.data();
 
-      if (
-        data.status === "grading" &&
-        data.gradingToken === token
-      ) {
-        transaction.update(attemptRef, {
-          status: "submitted",
-          gradingToken:
-            admin.firestore.FieldValue.delete(),
-          gradingFailedAt:
-            admin.firestore.FieldValue.serverTimestamp()
-        });
+        if (
+          data.status === "grading" &&
+          data.gradingToken === token
+        ) {
+          transaction.update(attemptRef, {
+            status: "submitted",
+            gradingToken:
+              admin.firestore.FieldValue.delete(),
+            gradingFailedAt:
+              admin.firestore.FieldValue.serverTimestamp()
+          });
+        }
       }
-    });
+    );
   } catch (error) {
-    console.error("Could not release grading lock:", error);
+    console.error(
+      "Could not release grading lock:",
+      error
+    );
   }
 }
 
 /* =====================================================
-   9. MAIN API HANDLER
+   11. MAIN API HANDLER
 ===================================================== */
 
 module.exports = async function handler(req, res) {
@@ -582,10 +803,11 @@ module.exports = async function handler(req, res) {
        A. VERIFY FIREBASE USER
     ----------------------------------------------- */
 
-    const authorization = req.headers.authorization || "";
+    const authorization =
+      req.headers.authorization || "";
 
     const token = authorization.startsWith("Bearer ")
-      ? authorization.slice(7)
+      ? authorization.slice(7).trim()
       : "";
 
     if (!token) {
@@ -696,9 +918,7 @@ module.exports = async function handler(req, res) {
       throw new Error("Exam is not published.");
     }
 
-    const questions = Array.isArray(exam.questions)
-      ? exam.questions
-      : [];
+    const questions = safeArray(exam.questions);
 
     if (!questions.length) {
       throw new Error("Exam has no questions.");
@@ -718,7 +938,24 @@ module.exports = async function handler(req, res) {
     }
 
     const answerKeys = keySnap.data() || {};
-    const answers = attempt.answers || {};
+
+    const answers =
+      attempt.answers &&
+      typeof attempt.answers === "object"
+        ? attempt.answers
+        : {};
+
+    const allAnswerKeys =
+      answerKeys.answers &&
+      typeof answerKeys.answers === "object"
+        ? answerKeys.answers
+        : {};
+
+    const allRubrics =
+      answerKeys.rubrics &&
+      typeof answerKeys.rubrics === "object"
+        ? answerKeys.rubrics
+        : {};
 
     /* -----------------------------------------------
        F. GRADE ALL QUESTIONS
@@ -727,12 +964,20 @@ module.exports = async function handler(req, res) {
     const questionResults = [];
 
     for (const question of questions) {
+      if (!question || !question.id) continue;
+
       const studentAnswer = answers[question.id];
-      const key = answerKeys.answers?.[question.id];
+      const key = allAnswerKeys[question.id];
+      const rubric = allRubrics[question.id];
 
       if (question.type === "essay") {
         questionResults.push(
-          gradeEssay(question, studentAnswer, key)
+          gradeEssay(
+            question,
+            studentAnswer,
+            key,
+            rubric
+          )
         );
 
         continue;
@@ -749,16 +994,24 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    if (!questionResults.length) {
+      throw new Error("No questions could be graded.");
+    }
+
     /* -----------------------------------------------
        G. CALCULATE TOTAL SCORE
     ----------------------------------------------- */
 
-    const totalPoints = questionResults.reduce(
+    const gradedResults = questionResults.filter(
+      item => item.status !== "ungraded"
+    );
+
+    const totalPoints = gradedResults.reduce(
       (sum, item) => sum + item.maxPoints,
       0
     );
 
-    const earnedPoints = questionResults.reduce(
+    const earnedPoints = gradedResults.reduce(
       (sum, item) => sum + item.earnedPoints,
       0
     );
@@ -779,12 +1032,10 @@ module.exports = async function handler(req, res) {
     ).length;
 
     const result = {
-      earnedPoints,
-      totalPoints,
+      earnedPoints: roundNumber(earnedPoints, 2),
+      totalPoints: roundNumber(totalPoints, 2),
       percentage,
-
       knowledgeCoveragePercent: percentage,
-
       questionResults,
 
       essaySummary: {
@@ -793,9 +1044,13 @@ module.exports = async function handler(req, res) {
         notPassed: essayResults.length - essayPassed
       },
 
+      ungradedQuestions: questionResults.filter(
+        item => item.status === "ungraded"
+      ).length,
+
       gradedAt: new Date().toISOString(),
 
-      gradingMethod: "exact-word-matching"
+      gradingMethod: "word-matching-and-rubric"
     };
 
     /* -----------------------------------------------
@@ -835,10 +1090,16 @@ module.exports = async function handler(req, res) {
     });
 
   } catch (error) {
-    console.error("Study Studio grading error:", error);
+    console.error(
+      "Study Studio grading error:",
+      error
+    );
 
     if (attemptRef && gradingToken) {
-      await releaseAttempt(attemptRef, gradingToken);
+      await releaseAttempt(
+        attemptRef,
+        gradingToken
+      );
     }
 
     return send(res, 500, {

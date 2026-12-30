@@ -76,6 +76,7 @@
     `;
   }
 
+
   async function api(action, payload = {}) {
     if (!currentUser) {
       throw new Error("Bạn chưa đăng nhập.");
@@ -95,17 +96,28 @@
       })
     });
 
+    const raw = await response.text();
+
     let data;
 
     try {
-      data = await response.json();
-    } catch {
-      throw new Error("Máy chủ trả về dữ liệu không hợp lệ.");
+      data = JSON.parse(raw);
+    } catch (error) {
+      console.error("API không trả về JSON:", {
+        status: response.status,
+        response: raw
+      });
+
+      throw new Error(
+        `API lỗi (${response.status}): ${raw.slice(0, 200)}`
+      );
     }
 
     if (!response.ok || !data.success) {
       throw new Error(
-        data.message || "Không thể thực hiện thao tác."
+        data.message ||
+        data.error ||
+        `API request failed (${response.status})`
       );
     }
 

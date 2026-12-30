@@ -993,11 +993,26 @@
   }
 
   /* =====================================================
-     8. NỘP BÀI
+     8. QUAY LẠI NGÂN HÀNG ĐỀ
   ===================================================== */
 
-  async function 
-async function submitExam(event) {
+  function backToBank() {
+    stopAllVoice();
+    selectedExam = null;
+    submitting = false;
+
+    const content = $("bankContent");
+    if (!content) return;
+
+    // Khôi phục danh sách đề đã xuất bản của môn đang học.
+    loadIntoBank(lastSubject || "khtn9");
+  }
+
+  /* =====================================================
+     9. NỘP BÀI
+  ===================================================== */
+
+  async function submitExam(event) {
   event.preventDefault();
 
   if (submitting || !selectedExam) return;

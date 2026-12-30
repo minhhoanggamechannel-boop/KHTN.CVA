@@ -1049,8 +1049,8 @@
     if (type === "tf") {
       answerKeys[question.id] = {
         statements: [
-          { text: "", answer: true },
-          { text: "", answer: false }
+          { id: "s1", text: "", answer: true },
+          { id: "s2", text: "", answer: false }
         ]
       };
     }
@@ -1599,6 +1599,7 @@
         if (!key) return;
 
         key.statements.push({
+          id: `s${key.statements.length + 1}`,
           text: "",
           answer: true
         });
@@ -1810,11 +1811,22 @@
       id: question.id,
       type: question.type,
       text: clean(question.text),
+      // Student renderer in student-exams.js supports prompt/q/question.
+      prompt: clean(question.text),
       points: Number(question.points),
       order: index + 1,
       ...(question.type === "mcq"
         ? {
             options: question.options.map(clean)
+          }
+        : {}),
+      ...(question.type === "tf"
+        ? {
+            // Public exam contains statement text only; never expose answers.
+            statements: (answerKeys[question.id]?.statements || []).map((item, i) => ({
+              id: item.id || `s${i + 1}`,
+              text: clean(item.text)
+            }))
           }
         : {})
     }));
@@ -1856,7 +1868,8 @@
       if (question.type === "tf") {
         cleanKeys[question.id] = {
           type: "tf",
-          statements: (key.statements || []).map(item => ({
+          statements: (key.statements || []).map((item, index) => ({
+            id: item.id || `s${index + 1}`,
             text: clean(item.text),
             answer: Boolean(item.answer)
           }))
@@ -2002,7 +2015,9 @@
       const exam = examDoc.data();
       const keyData = keyDoc.exists ? keyDoc.data() : {};
 
-      resetEditor();
+      // Dựng giao diện trước, sau đó mới nạp dữ liệu đề cần sửa.
+      // createNewExam() có reset state nên tuyệt đối không gọi lại sau khi nạp.
+      createNewExam();
 
       editingExamId = id;
       editingCreatedAt = exam.createdAt || null;
@@ -2033,7 +2048,8 @@
 
         if (question.type === "tf") {
           answerKeys[question.id] = {
-            statements: (key.statements || []).map(item => ({
+            statements: (key.statements || []).map((item, index) => ({
+              id: item.id || `s${index + 1}`,
               text: item.text || "",
               answer: Boolean(item.answer)
             }))
@@ -2068,8 +2084,6 @@
           };
         }
       });
-
-      createNewExam();
 
       editingExamId = id;
       editingCreatedAt = exam.createdAt || null;
@@ -2123,7 +2137,8 @@
       const exam = examDoc.data();
       const keyData = keyDoc.exists ? keyDoc.data() : {};
 
-      resetEditor();
+      // Tạo giao diện trước; không gọi createNewExam() sau khi clone dữ liệu.
+      createNewExam();
 
       questions = (exam.questions || []).map(question => {
         const newId = createId();
@@ -2138,7 +2153,11 @@
 
         if (question.type === "tf") {
           answerKeys[newId] = {
-            statements: clone(oldKey.statements || [])
+            statements: (oldKey.statements || []).map((item, index) => ({
+              id: `s${index + 1}`,
+              text: item.text || "",
+              answer: Boolean(item.answer)
+            }))
           };
         }
 
@@ -2172,7 +2191,10 @@
         };
       });
 
-      createNewExam();
+      // Bản sao là đề mới, không giữ ID hoặc metadata của đề gốc.
+      editingExamId = null;
+      editingCreatedAt = null;
+      editingCreatedBy = null;
 
       $("ssExamTitle").value =
         `${exam.title || "Đề thi"} (Bản sao)`;
@@ -2379,7 +2401,7 @@
                 ? `
                   <p>Đánh dấu Đúng hoặc Sai cho từng nhận định.</p>
                   <ol>
-                    ${(keys[question.id]?.statements || []).map(item => `
+                    ${(question.statements || []).map(item => `
                       <li>${escapeHTML(item.text)}</li>
                     `).join("")}
                   </ol>

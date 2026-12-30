@@ -556,7 +556,7 @@
 
       const idToken = await teacherUser.getIdToken();
 
-      const response = await fetch("/api/create-student", {
+      const response = await fetch("/api/manage-students", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

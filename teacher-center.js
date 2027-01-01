@@ -649,10 +649,9 @@
         .where("status", "==", "submitted")
         .get();
 
-      const allAttempts = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
+      const allAttempts = snapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter(attempt => attempt.isTrashed !== true);
 
       const pending = [];
 
@@ -1313,6 +1312,13 @@
 
     if (!isTeacher) closePanel();
   }
+
+  window.StudyTeacherCenter = {
+    open: openPanel,
+    close: closePanel,
+    refresh: showAttempts,
+    get isTeacher() { return isTeacher; }
+  };
 
   function initialize() {
     addStyles();

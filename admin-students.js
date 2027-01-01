@@ -766,6 +766,13 @@
     }
   }
 
+  window.StudyStudentAdmin = {
+    open: openPanel,
+    close: closePanel,
+    loadStudents,
+    get isAdmin() { return isAdmin; }
+  };
+
   auth.onAuthStateChanged(checkAdmin);
 
   console.log(

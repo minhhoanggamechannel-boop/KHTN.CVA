@@ -358,7 +358,7 @@
 
         <div id="ssTeacherTabs" style="
           display:flex;
-          gap:8px;
+                    gap:8px;
           flex-wrap:wrap;
           margin-bottom:18px;
         ">
@@ -632,6 +632,51 @@
   }
 
   /* =======================================================
+     MOVE ATTEMPT TO ADMIN TRASH
+  ======================================================= */
+
+  async function moveAttemptToTrash(attemptId) {
+    if (!isTeacher || !teacherUser) {
+      notify("Tài khoản không có quyền thực hiện thao tác này.");
+      return;
+    }
+
+    const attempt = attempts.find(item => item.id === attemptId)
+      || (activeAttempt?.id === attemptId ? activeAttempt : null);
+
+    const studentName = attempt?.studentName || "học sinh này";
+
+    if (!confirm(
+      `Chuyển bài làm của ${studentName} vào Thùng rác?\\n\\n` +
+      "Bài làm và kết quả chấm sẽ được giữ lại để có thể khôi phục."
+    )) return;
+
+    try {
+      await db.collection("attempts").doc(attemptId).update({
+        isTrashed: true,
+        trashedAt: serverTimestamp(),
+        trashedBy: teacherUser.uid
+      });
+
+      if (activeAttempt?.id === attemptId) {
+        activeAttempt = null;
+        activeExam = null;
+        activeProfile = null;
+        lastAnalysis = {};
+      }
+
+      notify("Đã chuyển bài làm vào Thùng rác.");
+      await showAttempts();
+    } catch (error) {
+      console.error("Move attempt to trash:", error);
+      showMessage(
+        "Không thể chuyển bài vào Thùng rác: " + error.message,
+        "error"
+      );
+    }
+  }
+
+  /* =======================================================
      LOAD SUBMITTED ATTEMPTS
   ======================================================= */
 
@@ -673,7 +718,7 @@
 
       root.innerHTML = `
         <div class="ss-tc-card" style="color:#be123c">
-          Không tải được bài nộp: ${escapeHTML(error.message)}
+                  Không tải được bài nộp: ${escapeHTML(error.message)}
         </div>
       `;
     }
@@ -749,13 +794,21 @@
             <span class="ss-tc-chip">CHỜ CHẤM</span>
           </div>
 
-          <button
-            class="ss-tc-btn"
-            style="margin-top:12px"
-            data-open-attempt="${escapeHTML(attempt.id)}"
-          >
-            Mở bài làm →
-          </button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            <button
+              class="ss-tc-btn"
+              data-open-attempt="${escapeHTML(attempt.id)}"
+            >
+              Mở bài làm →
+            </button>
+            <button
+              class="ss-tc-secondary"
+              style="background:#fff1f2;color:#be123c"
+              data-trash-attempt="${escapeHTML(attempt.id)}"
+            >
+              🗑️ Xóa bài
+            </button>
+          </div>
         </article>
       `).join("")}
     `;
@@ -765,6 +818,12 @@
     root.querySelectorAll("[data-open-attempt]").forEach(button => {
       button.addEventListener("click", () => {
         openAttempt(button.dataset.openAttempt);
+      });
+    });
+
+    root.querySelectorAll("[data-trash-attempt]").forEach(button => {
+      button.addEventListener("click", () => {
+        moveAttemptToTrash(button.dataset.trashAttempt);
       });
     });
   }
@@ -855,9 +914,15 @@
         flex-wrap:wrap;
         margin-bottom:14px;
       ">
-        <button id="ssBackToAttemptList" class="ss-tc-secondary">
-          ← Danh sách bài nộp
-        </button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="ssBackToAttemptList" class="ss-tc-secondary">
+            ← Danh sách bài nộp
+          </button>
+          <button id="ssTrashActiveAttempt" class="ss-tc-secondary"
+            style="background:#fff1f2;color:#be123c">
+            🗑️ Xóa bài này
+          </button>
+        </div>
 
         <span class="ss-tc-chip">ĐANG CHẤM BÀI</span>
       </div>
@@ -959,8 +1024,7 @@
           `;
         }).join("")}
       </div>
-
-      <div class="ss-tc-card" style="background:#f0fdfa">
+            <div class="ss-tc-card" style="background:#f0fdfa">
         <h3 style="font-size:18px;font-weight:900">
           📊 Kết quả so khớp
         </h3>
@@ -1042,6 +1106,11 @@
     `;
 
     $("ssBackToAttemptList").addEventListener("click", showAttempts);
+    $("ssTrashActiveAttempt").addEventListener("click", () => {
+      if (activeAttempt?.id) {
+        moveAttemptToTrash(activeAttempt.id);
+      }
+    });
     $("ssAnalyzeAll").addEventListener("click", analyzeAll);
     $("ssSaveTeacherReview").addEventListener("click", saveReview);
     $("ssReturnTeacherResult").addEventListener("click", returnResult);
